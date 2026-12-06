@@ -6,7 +6,7 @@
         <key>CFBundleName</key>
             <string>kit-proc</string>
         <key>CFBundleExecutable</key>
-            <string>w3ref</string>
+            <string>kit-proc</string>
         <key>CFBundleIdentifier</key>
             <string>com.kit-proc.app</string>
         <key>CFBundleVersion</key>
