@@ -1,0 +1,7 @@
+COMMAND   PID  USER   FD   TYPE             DEVICE  SIZE/OFF NODE NAME
+node      601 explore  cwd    DIR               1,4  964  2278626 /Users/explore
+node      601 explore  txt    REG               1,4  51938044 2278662 /usr/local/bin/node
+node      601 explore   0u    CHR             16,4  0t523543 /dev/ttys004
+node      601 explore   4u   IPv6 0xe70bc5e955dc0c81      0t0  TCP *:3000 (LISTEN)
+node      601 explore  13u   IPv4 0xe70bc5ea2e48b101      0t0  TCP 127.0.0.1:3000->127.0.0.1:52134 (ESTABLISHED)
+node      601 explore  17w  PIPE 0xe70bc5e96c2b4a49     16384

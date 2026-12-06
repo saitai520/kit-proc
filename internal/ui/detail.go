@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	"kit-proc/internal/proc"
 )
@@ -24,9 +25,9 @@ func (m Model) selected() proc.Process {
 	return proc.Process{}
 }
 
-// detailLines 详情概览纯文本行(不含完整命令), 供断言与渲染共用。
-// 概览字段(裁定本期范围): PID/状态/启动时间/Nice/CPU/内存/常驻内存/CPU时间/线程数;
-// 线程/fd/网络分页与操作按钮属后续 ticket。
+// detailLines 详情概览页纯文本行(不含完整命令), 供断言与渲染共用。
+// 概览字段: PID/状态/启动时间/Nice/CPU/内存/常驻内存/CPU时间/线程数;
+// 线程/fd/网络深分页见下方 Task 9 状态机。
 func detailLines(p proc.Process) []string {
 	return []string{
 		fmt.Sprintf("PID:    %d", p.PID),
@@ -42,13 +43,107 @@ func detailLines(p proc.Process) []string {
 }
 
 // renderDetail 详情面板渲染(确定性输出, 可断言)。
+// Task 9: 标题行含分页标签, tab>0 时渲染对应分页内容而非概览。
 func (m Model) renderDetail(p proc.Process) string {
 	var b strings.Builder
-	b.WriteString("── 进程详情 ──\n")
-	for _, l := range detailLines(p) {
-		b.WriteString(l)
-		b.WriteString("\n")
+	b.WriteString("── 进程详情 " + m.tabHeader() + " (h/l 切换) ──\n")
+	if m.tab == 0 {
+		for _, l := range detailLines(p) {
+			b.WriteString(l)
+			b.WriteString("\n")
+		}
+		b.WriteString("命令: " + p.Cmd)
+	} else {
+		b.WriteString(m.tabContent(p.PID))
 	}
-	b.WriteString("命令: " + p.Cmd)
 	return detailStyle.Render(b.String())
+}
+
+// --- Task 9: 深分页状态机(懒加载 + 缓存 + 异步回填) ---
+
+// detailTabs 分页标签, tabKinds 与之对应; 0 号为既有概览(不查询)。
+var detailTabs = []string{"概览", "线程", "FD", "网络"}
+
+var tabKinds = [4]proc.DetailKind{"", proc.DetailThreads, proc.DetailFds, proc.DetailConns}
+
+// detailKey 缓存键: 选中 pid + 分页类别。
+type detailKey struct {
+	pid  int
+	kind proc.DetailKind
+}
+
+// detailEntry 一次详情查询的缓存条目(加载中/失败/成功三态)。
+type detailEntry struct {
+	text    string
+	err     error
+	loading bool
+}
+
+// detailMsg 异步详情查询完成回填(缓存键防串页)。
+type detailMsg struct {
+	pid  int
+	kind proc.DetailKind
+	text string
+	err  error
+}
+
+// syncDetail 选中 pid 变化即失效缓存并回到概览(裁定: 不按时间失效)。
+func (m *Model) syncDetail() {
+	if pid := m.selected().PID; pid != m.detailPID {
+		m.detailPID = pid
+		m.tab = 0
+		m.dcache = nil
+	}
+}
+
+// switchDetailTab h/l 循环切换分页; 懒加载: 未缓存分页置加载态并发起异步查询,
+// 不阻塞 2s 刷新循环。
+func (m Model) switchDetailTab(d int) (tea.Model, tea.Cmd) {
+	m.tab = (m.tab + d + len(detailTabs)) % len(detailTabs)
+	kind := tabKinds[m.tab]
+	if kind == "" {
+		return m, nil
+	}
+	key := detailKey{m.detailPID, kind}
+	if _, ok := m.dcache[key]; ok {
+		return m, nil
+	}
+	if m.dcache == nil {
+		m.dcache = map[detailKey]detailEntry{}
+	}
+	m.dcache[key] = detailEntry{loading: true}
+	pid, src := m.detailPID, m.source
+	return m, func() tea.Msg {
+		text, err := src.Detail(pid, kind)
+		return detailMsg{pid: pid, kind: kind, text: text, err: err}
+	}
+}
+
+// tabHeader 分页标题行, 当前分页以 [] 标记。
+func (m Model) tabHeader() string {
+	parts := make([]string, len(detailTabs))
+	for i, name := range detailTabs {
+		if i == m.tab {
+			parts[i] = "[" + name + "]"
+		} else {
+			parts[i] = name
+		}
+	}
+	return strings.Join(parts, " ")
+}
+
+// tabContent 当前分页内容: 加载占位 / 失败可读文案 / 缓存文本, 均非空白。
+func (m Model) tabContent(pid int) string {
+	e, ok := m.dcache[detailKey{pid, tabKinds[m.tab]}]
+	switch {
+	case !ok:
+		return "(按 h/l 切换到本页后加载)"
+	case e.loading:
+		return "加载中..."
+	case e.err != nil:
+		return "查询失败: " + e.err.Error()
+	case e.text == "":
+		return "暂无数据"
+	}
+	return e.text
 }

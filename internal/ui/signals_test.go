@@ -16,6 +16,9 @@ type noopActions struct{}
 
 func (noopActions) Signal(int, proc.Signal) error { return nil }
 func (noopActions) Renice(int, int) error         { return nil }
+func (noopActions) Detail(int, proc.DetailKind) (string, error) {
+	return "", nil
+}
 
 // actionStub 可变数据源: 记录 Signal/Renice 调用, 可注入失败。
 type actionStub struct {

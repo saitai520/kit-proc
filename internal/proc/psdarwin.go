@@ -1,6 +1,7 @@
 package proc
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -8,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 )
 
 // PSSource 基于 `ps` 命令采集的真实进程数据源 (macOS/Linux 通用)。
@@ -69,6 +71,96 @@ func wrapPidErr(op string, pid int, err error) error {
 		return fmt.Errorf("进程 %d 不存在: %w", pid, err)
 	}
 	return fmt.Errorf("%s 失败(pid=%d): %w", op, pid, err)
+}
+
+// --- Task 9: 深分页详情采集 (线程 = ps -M, fd/网络 = lsof -nP -p) ---
+
+// detailTimeout 慢源(lsof)采集上限; 超时错误沿 Detail 返回由分页文案呈现。
+const detailTimeout = 5 * time.Second
+
+// Detail 采集深分页详情: 线程走 `ps -M -p`, fd/网络走 `lsof -nP -p` 一次采集分列。
+func (s PSSource) Detail(pid int, kind DetailKind) (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), detailTimeout)
+	defer cancel()
+	pidArg := strconv.Itoa(pid)
+	switch kind {
+	case DetailThreads:
+		out, err := exec.CommandContext(ctx, s.bin, "-M", "-p", pidArg).Output()
+		if err != nil {
+			return "", fmt.Errorf("线程采集失败(pid=%s): %v", pidArg, err)
+		}
+		return ParsePsThreads(string(out)), nil
+	case DetailFds, DetailConns:
+		out, err := exec.CommandContext(ctx, "lsof", "-nP", "-p", pidArg).Output()
+		if err != nil {
+			return "", fmt.Errorf("采集失败(pid=%s, 可能权限不足或进程已退出): %v", pidArg, err)
+		}
+		fds, conns := ParseLsofOutput(string(out))
+		if kind == DetailFds {
+			return fds, nil
+		}
+		return conns, nil
+	default:
+		return "", fmt.Errorf("未知详情类别 %q", kind)
+	}
+}
+
+// lsofConnTypes 视为网络连接的 TYPE 列值(macOS 为 IPv4/IPv6, Linux 为 TCP/UDP)。
+var lsofConnTypes = map[string]bool{"IPv4": true, "IPv6": true, "TCP": true, "UDP": true}
+
+// ParseLsofOutput 解析 `lsof -nP -p PID` 输出为 (fd 行, 网络连接行) 两段预格式化文本。
+// 表头与异常行跳过; NAME 是可选尾列(可含空格如状态后缀), 8 列且末列非数字时视为 NAME,
+// 否则回退 DEVICE 列。
+func ParseLsofOutput(out string) (fds, conns string) {
+	var fdB, connB strings.Builder
+	for i, line := range strings.Split(out, "\n") {
+		f := strings.Fields(line)
+		// 首行表头 FD 列字面值为 "FD", 数据行(FD 形如 0u/txt/cwd)不会撞上
+		if len(f) < 5 || (i == 0 && f[3] == "FD") {
+			continue
+		}
+		name := ""
+		switch {
+		case len(f) >= 9:
+			name = strings.Join(f[8:], " ")
+		case len(f) == 8 && !isDigits(f[7]):
+			name = f[7]
+		default:
+			name = f[5] // DEVICE 列兜底(如 PIPE 的 0x 句柄)
+		}
+		if lsofConnTypes[f[4]] {
+			fmt.Fprintf(&connB, "%-4s %-5s %s\n", f[3], f[4], name)
+		} else {
+			fmt.Fprintf(&fdB, "%-4s %-5s %s\n", f[3], f[4], name)
+		}
+	}
+	return strings.TrimRight(fdB.String(), "\n"), strings.TrimRight(connB.String(), "\n")
+}
+
+// isDigits 判定纯十进制数字串(lsof NODE 列形态)。
+func isDigits(s string) bool {
+	if s == "" {
+		return false
+	}
+	for _, c := range s {
+		if c < '0' || c > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+// ParsePsThreads 解析 `ps -M -p PID` 线程输出: 逐行保留对齐, 去除空行。
+func ParsePsThreads(out string) string {
+	var b strings.Builder
+	for _, line := range strings.Split(out, "\n") {
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		b.WriteString(line)
+		b.WriteString("\n")
+	}
+	return strings.TrimRight(b.String(), "\n")
 }
 
 // ParsePsOutput 解析 ps 行式输出为进程列表。
