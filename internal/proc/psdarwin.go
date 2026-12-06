@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"strconv"
 	"strings"
+	"syscall"
 )
 
 // PSSource 基于 `ps` 命令采集的真实进程数据源 (macOS/Linux 通用)。
@@ -30,6 +31,44 @@ func (s PSSource) List() ([]Process, error) {
 		return nil, fmt.Errorf("%w: %v", errPsFailed, err)
 	}
 	return ParsePsOutput(strings.NewReader(string(out)))
+}
+
+// signalValues 原型支持的五种信号名 → syscall 信号值。
+var signalValues = map[Signal]syscall.Signal{
+	SigTerm: syscall.SIGTERM,
+	SigKill: syscall.SIGKILL,
+	SigHup:  syscall.SIGHUP,
+	SigStop: syscall.SIGSTOP,
+	SigCont: syscall.SIGCONT,
+}
+
+// Signal 向进程发送信号(真实系统调用 syscall.Kill)。
+func (s PSSource) Signal(pid int, sig Signal) error {
+	val, ok := signalValues[sig]
+	if !ok {
+		return fmt.Errorf("不支持的信号: %s", sig)
+	}
+	if err := syscall.Kill(pid, val); err != nil {
+		return wrapPidErr("发送信号", pid, err)
+	}
+	return nil
+}
+
+// Renice 调整进程 nice 值(syscall.Setpriority, PRIO_PROCESS)。
+// EPERM 等错误原样上抛, 由 UI 既有错误通道呈现。
+func (s PSSource) Renice(pid int, nice int) error {
+	if err := syscall.Setpriority(syscall.PRIO_PROCESS, pid, nice); err != nil {
+		return wrapPidErr("调整优先级", pid, err)
+	}
+	return nil
+}
+
+// wrapPidErr PID 操作失败统一包装: ESRCH 译为"进程不存在", 其余原样透传。
+func wrapPidErr(op string, pid int, err error) error {
+	if errors.Is(err, syscall.ESRCH) {
+		return fmt.Errorf("进程 %d 不存在: %w", pid, err)
+	}
+	return fmt.Errorf("%s 失败(pid=%d): %w", op, pid, err)
 }
 
 // ParsePsOutput 解析 ps 行式输出为进程列表。
