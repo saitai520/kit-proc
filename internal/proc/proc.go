@@ -53,6 +53,19 @@ type Source interface {
 	// Detail 查询深分页详情(线程/文件描述符/网络), 返回预格式化文本;
 	// 慢源(lsof 等)由实现方自行限时, 失败(权限/超时/无此进程)返回错误。
 	Detail(pid int, kind DetailKind) (string, error)
+	// SystemStats 采集系统资源统计(CPU/内存/Swap 占用率 + 负载均值 + 运行时长)。
+	SystemStats() (SystemStats, error)
+}
+
+// SystemStats 顶栏资源统计条的一次采样。百分比均为 0-100。
+type SystemStats struct {
+	CPU    float64
+	Mem    float64
+	Swap   float64
+	Load1  float64
+	Load5  float64
+	Load15 float64
+	Uptime time.Duration
 }
 
 // DetailKind 深分页详情类别。

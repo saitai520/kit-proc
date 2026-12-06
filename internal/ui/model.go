@@ -9,6 +9,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 	"kit-proc/internal/proc"
 )
 
@@ -47,6 +48,10 @@ type Model struct {
 	detailPID int
 	tab       int
 	dcache    map[detailKey]detailEntry
+	// Ticket 10: 资源统计条 + 帮助浮层
+	helpOpen bool
+	stats    proc.SystemStats
+	statsOK  bool
 }
 
 // New 初始化模型并加载一次数据源。加载失败时 procs/filtered 为空。
@@ -58,6 +63,10 @@ func New(source proc.Source) Model {
 }
 
 func (m *Model) reload() {
+	// 统计采集失败(如非 macOS 平台)时保留上次值/零值, 不阻塞进程列表
+	if st, err := m.source.SystemStats(); err == nil {
+		m.stats, m.statsOK = st, true
+	}
 	procs, err := m.source.List()
 	if err != nil {
 		m.procs = nil
@@ -133,6 +142,16 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if m.reniceOpen {
 			return m.handleReniceKeys(msg)
+		}
+		if m.helpOpen {
+			return m.handleHelpKeys(msg)
+		}
+		// F5 手动刷新: 立即重采样并以页脚消息反馈(r/R 已被信号占用, 故用 F5)
+		if k == "f5" {
+			m.reload()
+			m.applyFilter()
+			m.syncDetail()
+			return m.withMsgf(false, "已手动刷新")
 		}
 		if !m.dropOpen && !m.searchFocus && (k == "q" || k == "ctrl+c") {
 			return m, tea.Quit
@@ -215,6 +234,8 @@ func (m Model) handleKeys(msg tea.KeyMsg) Model {
 		}
 	case "/":
 		m.searchFocus = true
+	case "?":
+		m.helpOpen = true
 	case "s":
 		idx := slices.Index(stateCycle, m.opts.State)
 		m.opts.State = stateCycle[(idx+1)%len(stateCycle)]
@@ -333,6 +354,23 @@ func (m Model) searchLine() string {
 	return "搜索: " + m.opts.Query + "  (/ 聚焦 · x 清除过滤)"
 }
 
+// statsLine 顶栏资源统计条(搜索行下方); 采集不可用时为空; 超宽按终端宽截断。
+func (m Model) statsLine() string {
+	if !m.statsOK {
+		return ""
+	}
+	s := RenderStats(m.stats)
+	if m.width > 0 {
+		s = ansi.Truncate(s, m.width, "…")
+	}
+	return s
+}
+
+// footerLines 页脚两行: 常驻按键提示行(随视图) + 状态行(消息期间被消息替代)。
+func (m Model) footerLines() string {
+	return m.hintLine() + "\n" + m.footerLine()
+}
+
 // footerLine 页脚状态行: N 进程 · M 运行中 · 排序: <键>; 有消息时显示消息(3 秒超时恢复)。
 func (m Model) footerLine() string {
 	if m.msg != "" {
@@ -384,6 +422,9 @@ func (m Model) View() string {
 	if m.reniceOpen {
 		return m.overlayDialog(m.renderReniceDialog())
 	}
+	if m.helpOpen {
+		return m.overlayDialog(m.renderHelp())
+	}
 	if m.procs == nil {
 		if _, err := m.source.List(); err != nil {
 			return "读取进程失败: " + err.Error()
@@ -396,6 +437,12 @@ func (m Model) View() string {
 	// 窄终端(<60 列): 详情打开时面板覆盖全屏, 十列表与面板并排会挤压错位
 	if m.detailOpen && m.width > 0 && m.width < 60 {
 		return m.renderDetail(m.selected())
+	}
+
+	// Ticket 10: 统计条渲染行数参与视窗高度预算
+	statsLines := 0
+	if m.statsOK {
+		statsLines = 1
 	}
 
 	cells := make([][]string, len(m.filtered))
@@ -418,6 +465,10 @@ func (m Model) View() string {
 	var b strings.Builder
 	b.WriteString(m.searchLine())
 	b.WriteString("\n")
+	if sl := m.statsLine(); sl != "" {
+		b.WriteString(sl)
+		b.WriteString("\n")
+	}
 	b.WriteString(renderRow(hdrs, widths, headerStyle))
 
 	// 无匹配空态: 居中提示 + 清除键
@@ -425,12 +476,12 @@ func (m Model) View() string {
 		b.WriteString("\n")
 		b.WriteString(lipgloss.PlaceHorizontal(max(m.width, 10), lipgloss.Center, "无匹配进程 · 按 x 清除全部过滤"))
 		b.WriteString("\n")
-		b.WriteString(m.footerLine())
+		b.WriteString(m.footerLines())
 		return b.String()
 	}
 
-	// 视窗: 高度有限时只渲染表头+可见行(搜索行+页脚各占一行), 光标行保持可见
-	maxRows := m.height - 3
+	// 视窗: 高度有限时只渲染表头+可见行(搜索行/统计条/提示行/状态行预留), 光标行保持可见
+	maxRows := m.height - 3 - statsLines
 	if maxRows < 1 {
 		maxRows = 1
 	}
@@ -455,7 +506,7 @@ func (m Model) View() string {
 		b.WriteString(m.renderDropdown())
 	}
 	b.WriteString("\n")
-	b.WriteString(m.footerLine())
+	b.WriteString(m.footerLines())
 	// 详情打开: 面板并排在主表右侧
 	if m.detailOpen {
 		return lipgloss.JoinHorizontal(lipgloss.Top, b.String(), m.renderDetail(m.selected()))

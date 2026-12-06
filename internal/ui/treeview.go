@@ -83,19 +83,27 @@ func BuildTree(procs []proc.Process) []TreeRow {
 // treeRows 当前过滤集合对应的树可见行。
 func (m Model) treeRows() []TreeRow { return BuildTree(m.filtered) }
 
-// renderTree 树视图: 搜索行 + 树行(视窗裁剪, 光标行高亮) + 页脚。
+// renderTree 树视图: 搜索行 + 统计条 + 树行(视窗裁剪, 光标行高亮) + 页脚两行。
 func (m Model) renderTree() string {
 	rows := m.treeRows()
+	statsLines := 0
+	if m.statsOK {
+		statsLines = 1
+	}
 	var b strings.Builder
 	b.WriteString(m.searchLine())
 	b.WriteString("\n")
+	if sl := m.statsLine(); sl != "" {
+		b.WriteString(sl)
+		b.WriteString("\n")
+	}
 	if len(rows) == 0 {
 		b.WriteString("无匹配进程 · 按 x 清除全部过滤")
 		b.WriteString("\n")
-		b.WriteString(m.footerLine())
+		b.WriteString(m.footerLines())
 		return b.String()
 	}
-	maxRows := m.height - 2
+	maxRows := m.height - 2 - statsLines
 	if maxRows < 1 {
 		maxRows = 1
 	}
@@ -122,6 +130,6 @@ func (m Model) renderTree() string {
 		b.WriteString(style.Render(line))
 	}
 	b.WriteString("\n")
-	b.WriteString(m.footerLine())
+	b.WriteString(m.footerLines())
 	return b.String()
 }
