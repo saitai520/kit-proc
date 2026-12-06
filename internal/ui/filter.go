@@ -11,11 +11,12 @@ import (
 
 // ViewOptions 一组视图过滤/排序选项。零值 = 无过滤 + PID 升序(实际默认排序由 Model 设为 CPU 降序)。
 type ViewOptions struct {
-	Query   string     // 主搜索子串, 匹配 PID/用户/命令 (端口匹配属 Task 10)
-	User    string     // 精确匹配, 空 = 全部用户
-	State   proc.State // 精确匹配, 空 = 全部状态
-	SortCol int        // 0..9, 列序同 FormatCell
-	SortAsc bool       // true 升序; 端口空值不受方向影响恒排末尾
+	Query   string        // 主搜索子串, 匹配 PID/用户/命令/端口集合
+	User    string        // 精确匹配, 空 = 全部用户
+	State   proc.State    // 精确匹配, 空 = 全部状态
+	SortCol int           // 0..9, 列序同 FormatCell
+	SortAsc bool          // true 升序; 端口空值不受方向影响恒排末尾
+	Ports   map[int][]int // 端口快照(pid→端口列表), 搜索匹配集合内任意端口; nil 退化匹配 p.Port
 }
 
 // FilterSort 过滤+排序合一纯函数, 不修改输入切片; 排序稳定。
@@ -29,12 +30,7 @@ func FilterSort(procs []proc.Process, o ViewOptions) []proc.Process {
 		if o.State != "" && p.State != o.State {
 			continue
 		}
-		if q != "" &&
-			!strings.Contains(strconv.Itoa(p.PID), q) &&
-			!strings.Contains(strings.ToLower(p.User), q) &&
-			!strings.Contains(strings.ToLower(p.Cmd), q) &&
-			// Task 10: 端口子串匹配(":5432"/"5432" 均命中); 无端口(0)不参与
-			(p.Port == 0 || !strings.Contains(":"+strconv.Itoa(p.Port), q)) {
+		if q != "" && !queryMatch(p, q, o.Ports) {
 			continue
 		}
 		out = append(out, p)
@@ -57,6 +53,26 @@ func FilterSort(procs []proc.Process, o ViewOptions) []proc.Process {
 		return c
 	})
 	return out
+}
+
+// queryMatch 主搜索子串匹配: PID/用户/命令, 外加端口集合任意端口子串
+// (":5432"/"5432" 均命中)。快照未回填退化匹配首端口(p.Port); 无端口(0)不参与。
+func queryMatch(p proc.Process, q string, ports map[int][]int) bool {
+	if strings.Contains(strconv.Itoa(p.PID), q) ||
+		strings.Contains(strings.ToLower(p.User), q) ||
+		strings.Contains(strings.ToLower(p.Cmd), q) {
+		return true
+	}
+	ps := ports[p.PID]
+	if len(ps) == 0 && p.Port != 0 {
+		ps = []int{p.Port}
+	}
+	for _, port := range ps {
+		if strings.Contains(":"+strconv.Itoa(port), q) {
+			return true
+		}
+	}
+	return false
 }
 
 func compareCell(a, b proc.Process, col int) int {

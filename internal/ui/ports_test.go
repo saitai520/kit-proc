@@ -74,7 +74,7 @@ func TestPortsAsyncLoadBackfillAndRender(t *testing.T) {
 	if src.calls != 1 {
 		t.Fatalf("异步命令应调用一次 Ports, 实得 %d", src.calls)
 	}
-	// Port 回填 + 端口列渲染 ":3000"(多端口 首个+N)
+	// Port 回填 + 端口列完整渲染多端口(Ticket 12)
 	if m.filtered[0].Port != 3000 {
 		t.Errorf("端口应回填 3000, 实得 %d", m.filtered[0].Port)
 	}
@@ -83,8 +83,8 @@ func TestPortsAsyncLoadBackfillAndRender(t *testing.T) {
 	if !strings.Contains(out, ":3000") {
 		t.Errorf("端口列应渲染 :3000: %q", out)
 	}
-	if !strings.Contains(out, "+1") {
-		t.Errorf("多端口应显示首个+N(3000+3001 → +1): %q", out)
+	if !strings.Contains(out, ":3000,:3001") {
+		t.Errorf("多端口应完整渲染 :3000,:3001: %q", out)
 	}
 	if !strings.Contains(out, ":5432") {
 		t.Errorf("postgres 应渲染 :5432: %q", out)
