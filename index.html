@@ -342,8 +342,8 @@ td.cmd{color:var(--fg-strong)}
               <th class="sortable" data-sort="cpu">CPU <span class="dir" data-dir="cpu"></span></th>
               <th class="sortable" data-sort="mem">内存 <span class="dir" data-dir="mem"></span></th>
               <th class="sortable" data-sort="port">端口 <span class="dir" data-dir="port"></span></th>
-              <th class="sortable hidemb" data-sort="res">RES <span class="dir" data-dir="res"></span></th>
-              <th class="sortable hidemb" data-sort="time">TIME+ <span class="dir" data-dir="time"></span></th>
+              <th class="sortable hidemb" data-sort="res" title="常驻内存(实际占用的物理内存)">常驻内存 <span class="dir" data-dir="res"></span></th>
+              <th class="sortable hidemb" data-sort="time" title="进程自启动以来累计占用的 CPU 时间(时:分)">CPU 时间 <span class="dir" data-dir="time"></span></th>
               <th class="sortable" data-sort="cmd">命令 <span class="dir" data-dir="cmd"></span></th>
             </tr>
           </thead>
@@ -601,7 +601,7 @@ function renderList(){
   if(focused){const fr=tb.querySelector('tr[data-pid="'+focused+'"]');if(fr)fr.focus()}
   const n=rows.length,run=rows.filter(p=>p.state==="run").length;
   $("count").innerHTML="共 <b>"+n+"</b> 进程, <b>"+run+"</b> 运行中"+(marked.size?", <b>"+marked.size+"</b> 已标记":"");
-  const sortName={pid:"PID",user:"用户",state:"状态",ni:"NI",cpu:"CPU",mem:"内存",port:"端口",res:"RES",time:"TIME",cmd:"命令"}[sortKey];
+  const sortName={pid:"PID",user:"用户",state:"状态",ni:"NI",cpu:"CPU",mem:"内存",port:"端口",res:"常驻内存",time:"CPU 时间",cmd:"命令"}[sortKey];
   $("ftr-status").textContent=n+" 进程 · 排序: "+sortName;
   $("empty").hidden=n>0;
 }
