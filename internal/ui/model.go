@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
@@ -26,6 +27,7 @@ type Model struct {
 	cursor      int
 	searchFocus bool
 	dropOpen    bool
+	detailOpen  bool
 	dropIdx     int
 	width       int
 	height      int
@@ -48,9 +50,22 @@ func (m *Model) reload() {
 	m.procs = procs
 }
 
-// applyFilter 重算 filtered 并钳制光标, 任何过滤/排序变更后调用。
+// applyFilter 重算 filtered, 按 pid 保持选中(刷新后焦点不丢), 并钳制光标;
+// 任何过滤/排序变更或刷新后调用。选中进程从列表消失(如已终止)时关闭详情面板。
 func (m *Model) applyFilter() {
+	tracked := m.cursor >= 0 && m.cursor < len(m.filtered)
+	var pid int
+	if tracked {
+		pid = m.filtered[m.cursor].PID
+	}
 	m.filtered = FilterSort(m.procs, m.opts)
+	if tracked {
+		if i := slices.IndexFunc(m.filtered, func(p proc.Process) bool { return p.PID == pid }); i >= 0 {
+			m.cursor = i
+			return
+		}
+		m.detailOpen = false
+	}
 	if m.cursor >= len(m.filtered) {
 		m.cursor = len(m.filtered) - 1
 	}
@@ -59,12 +74,23 @@ func (m *Model) applyFilter() {
 	}
 }
 
-func (m Model) Init() tea.Cmd { return nil }
+// refreshMsg 2s 刷新脉冲, 驱动列表重采样。
+type refreshMsg time.Time
+
+func refreshTick() tea.Cmd {
+	return tea.Tick(2*time.Second, func(t time.Time) tea.Msg { return refreshMsg(t) })
+}
+
+func (m Model) Init() tea.Cmd { return refreshTick() }
 
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
+	case refreshMsg:
+		m.reload()
+		m.applyFilter()
+		return m, refreshTick()
 	case tea.KeyMsg:
 		k := msg.String()
 		if !m.dropOpen && !m.searchFocus && (k == "q" || k == "ctrl+c") {
@@ -91,6 +117,17 @@ func (m Model) handleKeys(msg tea.KeyMsg) Model {
 	case "down", "j":
 		if m.cursor < len(m.filtered)-1 {
 			m.cursor++
+		}
+	case "enter":
+		// Enter 语义裁定: 列表态开详情, 详情态再按关闭
+		if m.detailOpen {
+			m.detailOpen = false
+		} else if len(m.filtered) > 0 {
+			m.detailOpen = true
+		}
+	case "esc":
+		if m.detailOpen {
+			m.detailOpen = false
 		}
 	case "/":
 		m.searchFocus = true
@@ -130,7 +167,16 @@ func (m Model) handleSearchKeys(msg tea.KeyMsg) Model {
 		}
 		m.applyFilter()
 	case tea.KeyEsc:
+		// Esc 分层裁定: 详情面板打开时先关面板(保留搜索态), 否则清搜索并失焦
+		if m.detailOpen {
+			m.detailOpen = false
+			return m
+		}
 		m.searchFocus = false
+		if m.opts.Query != "" {
+			m.opts.Query = ""
+			m.applyFilter()
+		}
 	}
 	return m
 }
@@ -220,13 +266,23 @@ func (m Model) View() string {
 		}
 	}
 
+	// 窄终端(<60 列): 详情打开时面板覆盖全屏, 十列表与面板并排会挤压错位
+	if m.detailOpen && m.width > 0 && m.width < 60 {
+		return m.renderDetail(m.selected())
+	}
+
 	cells := make([][]string, len(m.filtered))
 	for i, p := range m.filtered {
 		cells[i] = FormatCells(p)
 	}
 	hdrs := slices.Clone(headers)
 	hdrs[m.opts.SortCol] += arrow(m.opts.SortAsc)
-	widths := ShrinkWidths(ComputeWidths(hdrs, cells), m.width)
+	// 面板并排时表格收缩出面板宽度, 整行不超终端
+	tableW := m.width
+	if m.detailOpen {
+		tableW -= detailWidth + 1
+	}
+	widths := ShrinkWidths(ComputeWidths(hdrs, cells), tableW)
 
 	var b strings.Builder
 	b.WriteString(m.searchLine())
@@ -269,6 +325,10 @@ func (m Model) View() string {
 	}
 	b.WriteString("\n")
 	b.WriteString(m.footerLine())
+	// 详情打开: 面板并排在主表右侧
+	if m.detailOpen {
+		return lipgloss.JoinHorizontal(lipgloss.Top, b.String(), m.renderDetail(m.selected()))
+	}
 	return b.String()
 }
 

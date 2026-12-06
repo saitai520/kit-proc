@@ -1,6 +1,8 @@
 // Package proc 定义进程数据源接口与进程模型。
 package proc
 
+import "time"
+
 // State 进程状态枚举, 与原型一致: run/sleep/wait/stop/dead
 type State string
 
@@ -26,6 +28,8 @@ type Process struct {
 	Res     uint64
 	CPUTime float64
 	Cmd     string
+	Start   time.Time // 启动时间
+	Threads int       // 线程数
 }
 
 // Source 进程数据源接口。真实系统采样实现留待后续 ticket (Task 7)。

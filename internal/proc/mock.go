@@ -1,5 +1,7 @@
 package proc
 
+import "time"
+
 // MockSource 固定 36 条模拟进程, 数据形态与 index.html 原型 BASE 数组一致
 // (数值不必逐值相同), 沿用原型的 PPID/PORT 映射。
 type MockSource struct{}
@@ -7,7 +9,19 @@ type MockSource struct{}
 func NewMockSource() *MockSource { return &MockSource{} }
 
 func (MockSource) List() ([]Process, error) {
-	return mockProcs, nil
+	// 启动时间/线程数逐条确定性生成 (数据静态, 不随真实时间漂移)
+	base := time.Date(2026, 12, 6, 8, 0, 0, 0, time.Local)
+	out := make([]Process, len(mockProcs))
+	for i, p := range mockProcs {
+		if p.Start.IsZero() {
+			p.Start = base.Add(time.Duration(i) * time.Minute)
+		}
+		if p.Threads == 0 {
+			p.Threads = 1 + i%8
+		}
+		out[i] = p
+	}
+	return out, nil
 }
 
 var mockProcs = []Process{

@@ -224,13 +224,16 @@ func TestSlashFocusesSearchAndTypesLive(t *testing.T) {
 	if len(m.filtered) != 1 {
 		t.Fatalf("退格后仍应只剩 iTerm2, 实得 %v", m.filtered)
 	}
-	// Esc 取消聚焦
+	// Esc 清空查询并取消聚焦 (Task 3 Esc 分层裁定: 搜索层=清搜索+失焦)
 	m = update(m, tea.KeyMsg{Type: tea.KeyEsc})
 	if m.searchFocus {
 		t.Fatal("Esc 应取消聚焦")
 	}
-	if m.opts.Query != "ite" {
-		t.Fatalf("Esc 不应清空查询, 实得 %q", m.opts.Query)
+	if m.opts.Query != "" {
+		t.Fatalf("Esc 应清空查询, 实得 %q", m.opts.Query)
+	}
+	if len(m.filtered) != 4 {
+		t.Fatalf("清空查询后应恢复 4 条, 实得 %d", len(m.filtered))
 	}
 }
 
