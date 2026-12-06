@@ -203,6 +203,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	case tea.KeyMsg:
 		k := msg.String()
+		// Ticket 14: ctrl+c 任何状态(模态/浮层/搜索聚焦)无条件直通退出, 退出前落盘 UI 记忆
+		if k == "ctrl+c" {
+			m.persist()
+			return m, tea.Quit
+		}
 		// 模态弹窗最顶层: 打开期间键盘限域于弹窗
 		if m.sigOpen {
 			return m.handleSignalKeys(msg)
@@ -220,7 +225,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.syncDetail()
 			return m.withMsgf(false, "已手动刷新")
 		}
-		if !m.dropOpen && !m.searchFocus && (k == "q" || k == "ctrl+c") {
+		if !m.dropOpen && !m.searchFocus && k == "q" {
 			m.persist() // debounce 未到期即退出, 同步落盘防丢
 			return m, tea.Quit
 		}
@@ -301,7 +306,8 @@ func (m Model) handleKeys(msg tea.KeyMsg) Model {
 		} else if len(m.filtered) > 0 {
 			m.detailOpen = true
 		}
-	case "esc":
+	case "esc", "c":
+		// Ticket 14: Esc/c 关闭详情面板(c 为面板头部可见关闭入口的专用键位)
 		if m.detailOpen {
 			m.detailOpen = false
 		}

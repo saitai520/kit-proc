@@ -75,7 +75,9 @@ func (m Model) listenPortsLine(p proc.Process) string {
 // Task 9: 标题行含分页标签, tab>0 时渲染对应分页内容而非概览。
 func (m Model) renderDetail(p proc.Process) string {
 	var b strings.Builder
-	b.WriteString("── 进程详情 " + m.tabHeader() + " (h/l 切换) ──\n")
+	// Ticket 14: 头部可见关闭入口, 专用键位 c(与 Esc 关面板同路径)
+	b.WriteString("── 进程详情 " + m.tabHeader() + " (h/l 切换) ── " +
+		accentStyle.Render("[✕]关闭(c)") + "\n")
 	if m.tab == 0 {
 		for _, l := range detailLines(p) {
 			b.WriteString(l)
