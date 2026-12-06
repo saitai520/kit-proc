@@ -98,3 +98,39 @@ func TestModelResizeNoPanic(t *testing.T) {
 		t.Errorf("零尺寸 resize 后应为 0x0, 实得 %dx%d", m.width, m.height)
 	}
 }
+
+type manyProcStub struct{}
+
+func (manyProcStub) List() ([]proc.Process, error) {
+	procs := make([]proc.Process, 50)
+	for i := range procs {
+		procs[i] = proc.Process{PID: i + 1, User: "u", State: proc.StateSleep, CPUTime: 60, Cmd: "c"}
+	}
+	return procs, nil
+}
+
+// 终端高度有限时只渲染表头+可见行(视窗), 且光标行始终可见。
+func TestModelViewFitsTerminalHeight(t *testing.T) {
+	m := New(manyProcStub{})
+	m = applyMsg(m, tea.WindowSizeMsg{Width: 100, Height: 10})
+	lines := strings.Split(m.View(), "\n")
+	if len(lines) != 10 {
+		t.Errorf("高度 10 时期望渲染 10 行(1 表头+9 数据), 实得 %d", len(lines))
+	}
+	// 光标移到末尾: 末行应仍在视窗内
+	m = applyKey(m, tea.KeyDown)
+	for i := 0; i < 60; i++ {
+		m = applyKey(m, tea.KeyDown)
+	}
+	if m.cursor != 49 {
+		t.Fatalf("光标应钳制在末行 49, 实得 %d", m.cursor)
+	}
+	lines = strings.Split(m.View(), "\n")
+	last := lines[len(lines)-1]
+	if !strings.Contains(last, "50") {
+		t.Errorf("光标在末行时视窗末行应含 PID 50, 实得 %q", last)
+	}
+	if !strings.HasPrefix(lines[0], "PID") {
+		t.Errorf("表头应常驻首行, 实得 %q", lines[0])
+	}
+}

@@ -73,11 +73,24 @@ func (m Model) View() string {
 	}
 	widths := ComputeWidths(headers, cells)
 
+	// 视窗: 高度有限时只渲染表头+可见行, 光标行保持可见
+	maxRows := m.height - 1 // 表头占一行
+	if maxRows < 1 {
+		maxRows = 1
+	}
+	start := 0
+	if len(cells) > maxRows {
+		if m.cursor >= maxRows {
+			start = m.cursor - maxRows + 1
+		}
+		cells = cells[start : start+maxRows]
+	}
+
 	var b strings.Builder
 	b.WriteString(renderRow(headers, widths, headerStyle))
 	for i, row := range cells {
 		style := rowStyle
-		if i == m.cursor {
+		if start+i == m.cursor {
 			style = cursorStyle
 		}
 		b.WriteString("\n")
