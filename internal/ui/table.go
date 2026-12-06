@@ -124,7 +124,7 @@ func FormatCell(p proc.Process, col int) string {
 		if p.Port == 0 {
 			return "-"
 		}
-		return fmt.Sprintf("%d", p.Port)
+		return fmt.Sprintf(":%d", p.Port)
 	case 7:
 		return formatRes(p.Res)
 	case 8:

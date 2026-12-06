@@ -81,8 +81,8 @@ func TestFormatCells(t *testing.T) {
 	if cells[4] != "2.4" || cells[5] != "3.0" {
 		t.Errorf("CPU/内存 格式不符: %v / %v", cells[4], cells[5])
 	}
-	if cells[6] != "5432" {
-		t.Errorf("端口期望 5432, 实得 %q", cells[6])
+	if cells[6] != ":5432" {
+		t.Errorf("端口期望 :5432, 实得 %q", cells[6])
 	}
 	if cells[7] != "380.0M" {
 		t.Errorf("常驻内存期望 380.0M, 实得 %q", cells[7])

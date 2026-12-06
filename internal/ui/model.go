@@ -47,6 +47,8 @@ type Model struct {
 	detailPID int
 	tab       int
 	dcache    map[detailKey]detailEntry
+	// Ticket 08: 监听端口快照(pid → 端口列表), 10s 降频异步采集
+	ports map[int][]int
 }
 
 // New 初始化模型并加载一次数据源。加载失败时 procs/filtered 为空。
@@ -64,6 +66,17 @@ func (m *Model) reload() {
 		return
 	}
 	m.procs = procs
+}
+
+// applyPorts 端口快照回填: 取每进程首个监听端口写入 Port, 重算过滤。
+// 已消失的 pid 不残留(下次 reload 后 Port 归零)。
+func (m *Model) applyPorts() {
+	for i := range m.procs {
+		if ps := m.ports[m.procs[i].PID]; len(ps) > 0 {
+			m.procs[i].Port = ps[0]
+		}
+	}
+	m.applyFilter()
 }
 
 // applyFilter 重算 filtered, 按 pid 保持选中(刷新后焦点不丢), 并钳制光标;
@@ -101,11 +114,32 @@ func (m *Model) applyFilter() {
 // refreshMsg 2s 刷新脉冲, 驱动列表重采样。
 type refreshMsg time.Time
 
+// portsTickMsg 端口采集 10s 降频脉冲(独立于 2s 主刷新)。
+type portsTickMsg time.Time
+
+// portsLoadedMsg 异步端口采集完成回填; 失败时 ports 为 nil(静默保留上次结果)。
+type portsLoadedMsg struct{ ports map[int][]int }
+
 func refreshTick() tea.Cmd {
 	return tea.Tick(2*time.Second, func(t time.Time) tea.Msg { return refreshMsg(t) })
 }
 
-func (m Model) Init() tea.Cmd { return refreshTick() }
+func portsTick() tea.Cmd {
+	return tea.Tick(10*time.Second, func(t time.Time) tea.Msg { return portsTickMsg(t) })
+}
+
+// fetchPorts 异步端口采集命令, 不阻塞刷新循环。
+func (m Model) fetchPorts() tea.Cmd {
+	src := m.source
+	return func() tea.Msg {
+		ports, _ := src.Ports() // 失败静默: nil 保留上次结果
+		return portsLoadedMsg{ports: ports}
+	}
+}
+
+func (m Model) Init() tea.Cmd {
+	return tea.Batch(refreshTick(), m.fetchPorts(), portsTick())
+}
 
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
@@ -116,6 +150,13 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.applyFilter()
 		m.syncDetail() // 选中 pid 变化(含被终止)即失效深分页缓存
 		return m, refreshTick()
+	case portsTickMsg:
+		return m, tea.Batch(m.fetchPorts(), portsTick())
+	case portsLoadedMsg:
+		if msg.ports != nil { // 采集失败静默保留上次结果
+			m.ports = msg.ports
+			m.applyPorts()
+		}
 	case detailMsg:
 		key := detailKey{msg.pid, msg.kind}
 		if e, ok := m.dcache[key]; ok && e.loading {
@@ -401,6 +442,10 @@ func (m Model) View() string {
 	cells := make([][]string, len(m.filtered))
 	for i, p := range m.filtered {
 		cells[i] = FormatCells(p)
+		// Ticket 08: 多端口显示首个+N(端口列)
+		if n := len(m.ports[p.PID]); n > 1 {
+			cells[i][6] = fmt.Sprintf(":%d +%d", p.Port, n-1)
+		}
 		// Ticket 05: 命令列内联标记标识(accent 样式)
 		if m.marked[p.PID] {
 			cells[i][9] = accentStyle.Render(cells[i][9] + " [已标记]")

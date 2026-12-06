@@ -42,6 +42,20 @@ func detailLines(p proc.Process) []string {
 	}
 }
 
+// listenPortsLine 详情"监听端口"行(数据来自 Ports() 缓存, 与列表/树一致):
+// 首个端口 +N 表示还有 N 个; 无端口显示占位符。
+func (m Model) listenPortsLine(p proc.Process) string {
+	ps := m.ports[p.PID]
+	if len(ps) == 0 {
+		return "监听端口: -"
+	}
+	s := fmt.Sprintf(":%d", ps[0])
+	if len(ps) > 1 {
+		s += fmt.Sprintf(" +%d", len(ps)-1)
+	}
+	return "监听端口: " + s
+}
+
 // renderDetail 详情面板渲染(确定性输出, 可断言)。
 // Task 9: 标题行含分页标签, tab>0 时渲染对应分页内容而非概览。
 func (m Model) renderDetail(p proc.Process) string {
@@ -52,6 +66,8 @@ func (m Model) renderDetail(p proc.Process) string {
 			b.WriteString(l)
 			b.WriteString("\n")
 		}
+		b.WriteString(m.listenPortsLine(p))
+		b.WriteString("\n")
 		b.WriteString("命令: " + p.Cmd)
 	} else {
 		b.WriteString(m.tabContent(p.PID))

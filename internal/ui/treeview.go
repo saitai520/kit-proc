@@ -107,8 +107,12 @@ func (m Model) renderTree() string {
 		rows = rows[start : start+maxRows]
 	}
 	for i, r := range rows {
-		line := r.Prefix + fmt.Sprintf("%s · %d · %s · %.1f%% · %s",
-			r.Proc.Cmd, r.Proc.PID, r.Proc.User, r.Proc.CPU, r.Proc.State)
+		meta := fmt.Sprintf("%d · %s · %.1f%% · %s",
+			r.Proc.PID, r.Proc.User, r.Proc.CPU, r.Proc.State)
+		if r.Proc.Port != 0 { // Ticket 08: 元信息尾部接监听端口, 与列表/详情一致
+			meta += fmt.Sprintf(" · :%d", r.Proc.Port)
+		}
+		line := r.Prefix + r.Proc.Cmd + " · " + meta
 		if m.width > 0 {
 			line = Truncate(line, m.width)
 		}
