@@ -171,8 +171,12 @@ func TestTreeViewRenderRowsAndCursor(t *testing.T) {
 	if !strings.Contains(out, "├─ ") || !strings.Contains(out, "└─ ") {
 		t.Errorf("树视图应含 ├─/└─ 前缀: %q", out)
 	}
-	if !strings.Contains(out, "launchd · 1 · root · 0.5% · run") {
-		t.Errorf("节点行应含 命令·pid·user·cpu%%·状态: %q", out)
+	// M2 保真: 树元信息状态用中文(原型 STATE_TXT)
+	if !strings.Contains(out, "launchd · 1 · root · 0.5% · 运行") {
+		t.Errorf("节点行应含 命令·pid·user·cpu%%·中文状态: %q", out)
+	}
+	if strings.Contains(out, " · run") || strings.Contains(out, " · sleep") {
+		t.Errorf("树元信息不得出现英文状态: %q", out)
 	}
 	// 光标在行 index 1 (PID 1 launchd): 该行高亮, 相邻行不高亮
 	lines := strings.Split(out, "\n")

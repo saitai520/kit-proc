@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/charmbracelet/lipgloss"
+	"github.com/muesli/termenv"
 	"kit-proc/internal/proc"
 )
 
@@ -78,8 +80,9 @@ func TestFormatCells(t *testing.T) {
 	if !strings.Contains(cells[2], "运行") || !strings.Contains(cells[2], "R") {
 		t.Errorf("状态列期望 中文+代码, 实得 %q", cells[2])
 	}
-	if cells[4] != "2.4" || cells[5] != "3.0" {
-		t.Errorf("CPU/内存 格式不符: %v / %v", cells[4], cells[5])
+	// M3 保真: CPU 列为 百分比+8 格文字仪表(原型 cpubar)
+	if cells[4] != "2.4 ░░░░░░░░" || cells[5] != "3.0" {
+		t.Errorf("CPU(含仪表)/内存 格式不符: %q / %q", cells[4], cells[5])
 	}
 	if cells[6] != ":5432" {
 		t.Errorf("端口期望 :5432, 实得 %q", cells[6])
@@ -124,4 +127,29 @@ func TestShrinkWidths(t *testing.T) {
 	if got2 := ShrinkWidths(widths, 200); got2[2] != 45 {
 		t.Errorf("宽度充裕时不应收缩, 实得 %v", got2)
 	}
+}
+
+// M3 保真: CPU 仪表分档变色 — >40 hot 黄, >70 crit 红(原型 cpubar class)。
+func TestCpuCellBarLevels(t *testing.T) {
+	lipgloss.SetColorProfile(termenv.ANSI256)
+	cases := []struct {
+		cpu      float64
+		colorSeq string // SGR 参数前缀
+	}{
+		{2.4, "38;5;82"},   // 正常绿
+		{45, "38;5;220"},   // hot 黄
+		{85.5, "38;5;196"}, // crit 红
+	}
+	for _, c := range cases {
+		got := FormatCell(proc.Process{CPU: c.cpu}, 4)
+		if !strings.Contains(got, c.colorSeq) {
+			t.Errorf("cpu %.1f 应含色阶 %s: %q", c.cpu, c.colorSeq, got)
+		}
+		filled := strings.Count(got, "█")
+		want := min(8, int(c.cpu/100*8+0.5))
+		if filled != want {
+			t.Errorf("cpu %.1f 实心格期望 %d, 实得 %d", c.cpu, want, filled)
+		}
+	}
+	lipgloss.SetColorProfile(termenv.Ascii)
 }

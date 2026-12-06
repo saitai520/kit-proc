@@ -117,7 +117,8 @@ func FormatCell(p proc.Process, col int) string {
 	case 3:
 		return fmt.Sprintf("%d", p.NI)
 	case 4:
-		return fmt.Sprintf("%.1f", p.CPU)
+		// M3 保真: 百分比 + 8 格文字仪表, 分档变色(原型 cpubar, index.html:594)
+		return fmt.Sprintf("%.1f ", p.CPU) + cpuBar(p.CPU)
 	case 5:
 		return fmt.Sprintf("%.1f", p.Mem)
 	case 6:
@@ -132,6 +133,34 @@ func FormatCell(p proc.Process, col int) string {
 	default:
 		return p.Cmd
 	}
+}
+
+// stateText 树元信息状态中文文案(原型 STATE_TXT): 运行/睡眠/不可中断/已停止/僵尸。
+func stateText(s proc.State) string {
+	switch s {
+	case proc.StateRun:
+		return "运行"
+	case proc.StateSleep:
+		return "睡眠"
+	case proc.StateWait:
+		return "不可中断"
+	case proc.StateStop:
+		return "已停止"
+	default:
+		return "僵尸"
+	}
+}
+
+// cpuBar CPU 列 8 格文字仪表: 分档变色 — >70 crit 红, >40 hot 黄(原型 cpubar)。
+func cpuBar(cpu float64) string {
+	level := 0
+	switch {
+	case cpu > 70:
+		level = 2
+	case cpu > 40:
+		level = 1
+	}
+	return levelStyles[level].Render(gaugeBar(cpu))
 }
 
 func stateLabel(s proc.State) string {

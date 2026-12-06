@@ -116,7 +116,7 @@ func (m Model) renderTree() string {
 	}
 	for i, r := range rows {
 		meta := fmt.Sprintf("%d · %s · %.1f%% · %s",
-			r.Proc.PID, r.Proc.User, r.Proc.CPU, r.Proc.State)
+			r.Proc.PID, r.Proc.User, r.Proc.CPU, stateText(r.Proc.State))
 		if ps := m.portList(r.Proc.PID, r.Proc.Port); len(ps) > 0 { // Ticket 12: 元信息尾部接全部监听端口, 与列表/详情共用 FormatPorts
 			meta += " · " + FormatPorts(ps)
 		}

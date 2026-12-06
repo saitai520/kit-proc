@@ -252,6 +252,17 @@ func TestSignalFailureShowsFooterError(t *testing.T) {
 	}
 }
 
+// M1 保真: kill 弹窗含原型 kill-desc 警示句(index.html:713)。
+func TestKillDialogShowsForceKillWarning(t *testing.T) {
+	m := New(newActionStub())
+	m = applyMsg(m, tea.WindowSizeMsg{Width: 120, Height: 30})
+	m = typeStr(m, "k")
+	out := m.View()
+	if !strings.Contains(out, "强制 (SIGKILL) 后进程无法清理资源") {
+		t.Errorf("kill 弹窗应含强制终止警示句: %q", out)
+	}
+}
+
 // --- renice 弹窗 ---
 
 func TestNOpensReniceDialog(t *testing.T) {

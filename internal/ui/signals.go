@@ -172,6 +172,8 @@ func (m Model) renderSignalDialog() string {
 		}
 		b.WriteString("\n")
 	}
+	// 原型 kill-desc 警示句(index.html:713), 恒显
+	b.WriteString(dangerStyle.Render("强制 (SIGKILL) 后进程无法清理资源。") + "\n")
 	b.WriteString("↑↓ 选择 · Enter 确认 · Esc 取消")
 	return dialogStyle.Render(b.String())
 }
