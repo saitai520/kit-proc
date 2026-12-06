@@ -124,6 +124,10 @@ func (m Model) renderTree() string {
 		if m.width > 0 {
 			line = Truncate(line, m.width)
 		}
+		// Ticket 13: 元信息尾部内联标记标识(截断后追加保证始终可见), 与列表同文案同 accent 色
+		if m.marked[r.Proc.PID] {
+			line += accentStyle.Render(" [已标记]")
+		}
 		style := rowStyle
 		if start+i == m.cursor {
 			style = cursorStyle
