@@ -32,7 +32,9 @@ func FilterSort(procs []proc.Process, o ViewOptions) []proc.Process {
 		if q != "" &&
 			!strings.Contains(strconv.Itoa(p.PID), q) &&
 			!strings.Contains(strings.ToLower(p.User), q) &&
-			!strings.Contains(strings.ToLower(p.Cmd), q) {
+			!strings.Contains(strings.ToLower(p.Cmd), q) &&
+			// Task 10: 端口子串匹配(":5432"/"5432" 均命中); 无端口(0)不参与
+			(p.Port == 0 || !strings.Contains(":"+strconv.Itoa(p.Port), q)) {
 			continue
 		}
 		out = append(out, p)

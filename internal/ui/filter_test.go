@@ -43,6 +43,25 @@ func TestFilterSortQueryMatchesPIDUserCmd(t *testing.T) {
 	}
 }
 
+func TestFilterSortQueryMatchesPort(t *testing.T) {
+	cases := []struct {
+		query string
+		want  []int
+	}{
+		{"5432", []int{}},        // 无此端口: 不误匹配
+		{":80", []int{300, 100}}, // 带冒号端口前缀; 8080 含 ":80" 子串
+		{"80", []int{300, 100}},  // 裸端口号子串(8080 同命中)
+		{"808", []int{300}},      // 端口子串 8080
+		{"0", []int{300, 100}},   // Port=0 的进程不得因数字 0 经端口误匹配(仅 PID 命中)
+	}
+	for _, c := range cases {
+		got := FilterSort(filterFixture, ViewOptions{Query: c.query, SortCol: 0})
+		if !reflect.DeepEqual(pids(got), c.want) {
+			t.Errorf("query=%q 期望 %v, 实得 %v", c.query, c.want, pids(got))
+		}
+	}
+}
+
 func TestFilterSortUserAndStateStack(t *testing.T) {
 	got := FilterSort(filterFixture, ViewOptions{User: "alice", SortCol: 0})
 	if !reflect.DeepEqual(pids(got), []int{4, 2}) {
