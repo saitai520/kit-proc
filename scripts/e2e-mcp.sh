@@ -57,6 +57,16 @@ sleep 0.3
 R=$(call '{"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"dom_query","arguments":{"selector":".detail:not([hidden])"}}}' | text)
 assert "$R" "v.get('count',0)==0" "Esc 关闭详情面板"
 
+echo "== 7. 端口过滤: 开→13 全带端口, 关→36 =="
+R=$(call '{"jsonrpc":"2.0","id":14,"method":"tools/call","params":{"name":"mouse_click","arguments":{"selector":".filters .fchip:nth-of-type(7)"}}}' | text)
+sleep 0.4
+R=$(call '{"jsonrpc":"2.0","id":15,"method":"tools/call","params":{"name":"js_eval","arguments":{"js":"const r=[...document.querySelectorAll(\"tbody tr\")]; return JSON.stringify({n:r.length, port:r.every(x=>x.querySelector(\".port\"))})"}}}' | text)
+assert "$R" "v['n']>0 and v['n']<36 and v['port']" "开占用: 行数减少且全部带端口列"
+R=$(call '{"jsonrpc":"2.0","id":16,"method":"tools/call","params":{"name":"mouse_click","arguments":{"selector":".filters .fchip:nth-of-type(7)"}}}' | text)
+sleep 0.4
+R=$(call '{"jsonrpc":"2.0","id":17,"method":"tools/call","params":{"name":"js_eval","arguments":{"js":"return String(document.querySelectorAll(\"tbody tr\").length)"}}}' | text)
+assert "$R" "str(v).strip('\"')=='36'" "关占用: 恢复 36 行"
+
 echo ""
 echo "结果: $PASS 通过, $FAIL 失败"
 [ "$FAIL" = "0" ]

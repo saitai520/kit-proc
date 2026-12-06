@@ -17,13 +17,13 @@ import UserDropdown from './components/UserDropdown.vue'
 const UI_KEY = 'kit-proc-ui'
 const SORT_KEYS = { pid: 1, user: 1, state: 1, ni: 1, cpu: 1, mem: 1, port: 1, res: 1, time: 1, cmd: 1 }
 const view = ref('list'), sortKey = ref('cpu'), sortDir = ref(-1)
-const filterQ = ref(''), filterUser = ref('all'), filterState = ref('all')
+const filterQ = ref(''), filterUser = ref('all'), filterState = ref('all'), filterPort = ref(false)
 const selPid = ref(null)
 const marked = reactive(new Set())
 let lastSel = null
 
 function saveUI() {
-  try { localStorage.setItem(UI_KEY, JSON.stringify({ view: view.value, sortKey: sortKey.value, sortDir: sortDir.value, filterQ: filterQ.value, filterUser: filterUser.value, filterState: filterState.value, selPid: selPid.value })) } catch (e) {}
+  try { localStorage.setItem(UI_KEY, JSON.stringify({ view: view.value, sortKey: sortKey.value, sortDir: sortDir.value, filterQ: filterQ.value, filterUser: filterUser.value, filterState: filterState.value, filterPort: filterPort.value, selPid: selPid.value })) } catch (e) {}
 }
 function loadUI() {
   try {
@@ -35,6 +35,7 @@ function loadUI() {
     if (typeof s.filterQ === 'string') filterQ.value = s.filterQ
     if (typeof s.filterUser === 'string') filterUser.value = s.filterUser
     if (STATE_TXT[s.filterState]) filterState.value = s.filterState
+    if (typeof s.filterPort === 'boolean') filterPort.value = s.filterPort
     if (Number.isInteger(s.selPid)) selPid.value = s.selPid
   } catch (e) {}
 }
@@ -63,6 +64,7 @@ const rows = computed(() => {
   return procsView.value.filter(p => {
     if (filterUser.value !== 'all' && p.user !== filterUser.value) return false
     if (filterState.value !== 'all' && p.state !== filterState.value) return false
+    if (filterPort.value && p.port == null) return false
     if (q && !(String(p.pid).includes(q) || p.user.includes(q) || p.cmd.toLowerCase().includes(q) || (p.port != null && String(p.port).includes(q)))) return false
     return true
   }).sort((a, b) => {
@@ -159,7 +161,7 @@ function selectFromList(pid) { selPid.value = pid; lastSel = pid; saveUI() }
 function selectFromTree(pid) { selPid.value = pid; lastSel = pid; dtab.value = 'overview'; saveUI() }
 function clearFilters() {
   filterQ.value = ''; if (searchEl.value) searchEl.value.value = ''
-  filterUser.value = 'all'; filterState.value = 'all'
+  filterUser.value = 'all'; filterState.value = 'all'; filterPort.value = false
   saveUI()
 }
 function focusRow(pid) { nextTick(() => { document.querySelector('tr[data-pid="' + pid + '"]')?.focus() }) }
@@ -272,7 +274,7 @@ onBeforeUnmount(() => {
   </header>
 
   <StatsBar :stats="stats" />
-  <FilterChips :filter-state="filterState" :total="rows.length" :run="runCount" :marked="marked.size" @change="s => { filterState = s; saveUI() }" />
+  <FilterChips :filter-state="filterState" :filter-port="filterPort" :total="rows.length" :run="runCount" :marked="marked.size" @change="s => { filterState = s; saveUI() }" @toggle-port="() => { filterPort = !filterPort; saveUI() }" />
 
   <main class="main">
     <section class="master">
