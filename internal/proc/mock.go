@@ -1,0 +1,50 @@
+package proc
+
+// MockSource 固定 36 条模拟进程, 数据形态与 index.html 原型 BASE 数组一致
+// (数值不必逐值相同), 沿用原型的 PPID/PORT 映射。
+type MockSource struct{}
+
+func NewMockSource() *MockSource { return &MockSource{} }
+
+func (MockSource) List() ([]Process, error) {
+	return mockProcs, nil
+}
+
+var mockProcs = []Process{
+	{PID: 1, PPID: 0, User: "root", State: StateRun, NI: -20, CPU: 0.0, Mem: 0.1, Res: 15200, CPUTime: 65432, Cmd: "/sbin/launchd"},
+	{PID: 88, PPID: 1, User: "root", State: StateSleep, NI: 0, CPU: 0.0, Mem: 0.2, Res: 24300, CPUTime: 9821, Cmd: "/usr/libexec/logd"},
+	{PID: 141, PPID: 1, User: "root", State: StateSleep, NI: 0, CPU: 0.1, Mem: 0.3, Res: 38100, CPUTime: 21340, Cmd: "/usr/libexec/configd"},
+	{PID: 203, PPID: 1, User: "explore", State: StateSleep, NI: 0, CPU: 0.0, Mem: 0.4, Res: 51200, CPUTime: 1876, Cmd: "/usr/sbin/cfprefsd"},
+	{PID: 268, PPID: 1, User: "root", State: StateSleep, NI: -10, CPU: 0.0, Mem: 0.2, Res: 28700, CPUTime: 4210, Cmd: "/usr/libexec/SecurityAgent"},
+	{PID: 312, PPID: 1, User: "root", State: StateSleep, NI: 0, CPU: 0.2, Mem: 0.5, Res: 68400, CPUTime: 54320, Cmd: "/usr/libexec/opendirectoryd"},
+	{PID: 401, PPID: 1, User: "explore", State: StateRun, NI: 0, CPU: 1.8, Mem: 1.2, Res: 158000, CPUTime: 945300, Cmd: "/Applications/iTerm.app/Contents/MacOS/iTerm2"},
+	{PID: 455, PPID: 401, User: "explore", State: StateSleep, NI: 0, CPU: 0.3, Mem: 2.1, Res: 271000, CPUTime: 1204830, Cmd: "/Applications/Chrome.app/Contents/MacOS/Chrome"},
+	{PID: 461, PPID: 455, User: "explore", State: StateSleep, NI: 0, CPU: 0.9, Mem: 1.8, Res: 232000, CPUTime: 890210, Cmd: "/Applications/Chrome.app Helper (Renderer)"},
+	{PID: 470, PPID: 455, User: "explore", State: StateSleep, NI: 0, CPU: 0.4, Mem: 1.1, Res: 148000, CPUTime: 320400, Cmd: "/Applications/Chrome.app Helper (GPU)"},
+	{PID: 512, PPID: 1, User: "www-data", State: StateSleep, NI: 0, CPU: 0.6, Mem: 0.8, Port: 80, Res: 104000, CPUTime: 453200, Cmd: "nginx: worker process"},
+	{PID: 513, PPID: 1, User: "www-data", State: StateSleep, NI: 0, CPU: 0.5, Mem: 0.8, Port: 80, Res: 101000, CPUTime: 441800, Cmd: "nginx: worker process"},
+	{PID: 520, PPID: 1, User: "postgres", State: StateSleep, NI: 0, CPU: 0.7, Mem: 3.2, Port: 5432, Res: 412000, CPUTime: 1204500, Cmd: "postgres: checkpointer"},
+	{PID: 521, PPID: 1, User: "postgres", State: StateSleep, NI: 0, CPU: 0.2, Mem: 2.9, Port: 5432, Res: 376000, CPUTime: 986200, Cmd: "postgres: background writer"},
+	{PID: 522, PPID: 1, User: "postgres", State: StateRun, NI: 0, CPU: 2.4, Mem: 3.0, Port: 5432, Res: 389000, CPUTime: 1102300, Cmd: "postgres: walwriter"},
+	{PID: 530, PPID: 1, User: "redis", State: StateSleep, NI: 0, CPU: 1.1, Mem: 1.5, Port: 6379, Res: 196000, CPUTime: 2041800, Cmd: "redis-server *:6379"},
+	{PID: 541, PPID: 1, User: "mysql", State: StateSleep, NI: 0, CPU: 0.9, Mem: 4.8, Port: 3306, Res: 618000, CPUTime: 1820400, Cmd: "mysqld --defaults-file=/etc/my.cnf"},
+	{PID: 601, PPID: 401, User: "explore", State: StateRun, NI: 5, CPU: 12.6, Mem: 2.4, Port: 3000, Res: 310000, CPUTime: 452100, Cmd: "/usr/local/bin/node dev-server.js"},
+	{PID: 615, PPID: 601, User: "explore", State: StateRun, NI: 10, CPU: 8.3, Mem: 1.9, Port: 5173, Res: 246000, CPUTime: 384500, Cmd: "vite build --watch"},
+	{PID: 622, PPID: 601, User: "explore", State: StateSleep, NI: 0, CPU: 0.8, Mem: 1.4, Port: 8100, Res: 182000, CPUTime: 921400, Cmd: "/usr/local/bin/python3 worker.py"},
+	{PID: 630, PPID: 1, User: "explore", State: StateWait, NI: 0, CPU: 3.1, Mem: 0.6, Res: 82000, CPUTime: 145200, Cmd: "mds_stores"},
+	{PID: 644, PPID: 1, User: "root", State: StateSleep, NI: 0, CPU: 0.1, Mem: 0.3, Res: 44200, CPUTime: 28410, Cmd: "/usr/libexec/diskarbitrationd"},
+	{PID: 701, PPID: 1, User: "explore", State: StateRun, NI: 0, CPU: 4.2, Mem: 3.8, Res: 492000, CPUTime: 1892300, Cmd: "/Applications/Cursor.app/Contents/MacOS/Cursor"},
+	{PID: 715, PPID: 701, User: "explore", State: StateSleep, NI: 0, CPU: 1.2, Mem: 2.2, Res: 284000, CPUTime: 640200, Cmd: "Cursor Helper (PluginHost)"},
+	{PID: 720, PPID: 701, User: "explore", State: StateSleep, NI: 0, CPU: 2.1, Mem: 3.1, Res: 402000, CPUTime: 1240800, Cmd: "Cursor Helper (Renderer)"},
+	{PID: 733, PPID: 915, User: "explore", State: StateDead, NI: 0, CPU: 0.0, Mem: 0.0, Res: 0, CPUTime: 15230, Cmd: "go build -o kit-proc ./cmd/kit-proc"},
+	{PID: 741, PPID: 401, User: "explore", State: StateStop, NI: 19, CPU: 0.0, Mem: 0.5, Res: 68000, CPUTime: 8210, Cmd: "tail -f /var/log/system.log"},
+	{PID: 802, PPID: 1, User: "systemd+", State: StateSleep, NI: 0, CPU: 0.2, Mem: 0.4, Port: 53, Res: 52100, CPUTime: 38240, Cmd: "/lib/systemd/systemd-resolved"},
+	{PID: 810, PPID: 1, User: "systemd+", State: StateSleep, NI: 0, CPU: 0.1, Mem: 0.3, Res: 41200, CPUTime: 19280, Cmd: "/lib/systemd/systemd-timesyncd"},
+	{PID: 901, PPID: 1, User: "root", State: StateSleep, NI: -5, CPU: 0.4, Mem: 0.9, Port: 22, Res: 118000, CPUTime: 421300, Cmd: "/usr/sbin/sshd -D"},
+	{PID: 915, PPID: 901, User: "explore", State: StateSleep, NI: 0, CPU: 0.1, Mem: 0.2, Res: 30100, CPUTime: 12480, Cmd: "sshd: explore@pts/2"},
+	{PID: 1002, PPID: 915, User: "explore", State: StateRun, NI: 0, CPU: 6.8, Mem: 1.7, Res: 221000, CPUTime: 782400, Cmd: "/usr/local/bin/go run ./main.go"},
+	{PID: 1044, PPID: 1049, User: "explore", State: StateSleep, NI: 0, CPU: 0.5, Mem: 1.0, Port: 18080, Res: 132000, CPUTime: 231400, Cmd: "docker-proxy -container-id a91f"},
+	{PID: 1049, PPID: 1, User: "root", State: StateRun, NI: 0, CPU: 1.9, Mem: 1.3, Res: 168000, CPUTime: 640200, Cmd: "docker-containerd --config /etc/containerd"},
+	{PID: 1101, PPID: 1, User: "root", State: StateDead, NI: 0, CPU: 0.0, Mem: 0.0, Res: 0, CPUTime: 320, Cmd: "cron"},
+	{PID: 1108, PPID: 1, User: "root", State: StateSleep, NI: 0, CPU: 0.0, Mem: 0.1, Res: 18400, CPUTime: 4210, Cmd: "/usr/sbin/cron -f"},
+}

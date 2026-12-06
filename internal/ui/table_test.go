@@ -1,0 +1,101 @@
+package ui
+
+import (
+	"strings"
+	"testing"
+
+	"kit-proc/internal/proc"
+)
+
+func TestVisibleWidth(t *testing.T) {
+	cases := []struct {
+		in   string
+		want int
+	}{
+		{"abc", 3},
+		{"中文", 4}, // CJK 双宽
+		{"用nginx", 7},
+		{"", 0},
+	}
+	for _, c := range cases {
+		if got := VisibleWidth(c.in); got != c.want {
+			t.Errorf("VisibleWidth(%q)=%d, 期望 %d", c.in, got, c.want)
+		}
+	}
+}
+
+func TestTruncateByDisplayWidth(t *testing.T) {
+	cases := []struct {
+		in    string
+		max   int
+		want  string
+		wless bool // 结果宽度只需 <= max
+	}{
+		{"short", 10, "short", false},
+		{"a-very-long-command --flag", 10, "", true}, // 截断含省略号, 宽 <= 10
+		{"中文命令测试很长", 8, "", true},                    // CJK 按双宽截断
+		{"精确匹配宽", 10, "精确匹配宽", false},                // 宽 9 <= 10, 不截
+	}
+	for _, c := range cases {
+		got := Truncate(c.in, c.max)
+		if !c.wless {
+			if got != c.want {
+				t.Errorf("Truncate(%q,%d)=%q, 期望 %q", c.in, c.max, got, c.want)
+			}
+			continue
+		}
+		if VisibleWidth(got) > c.max {
+			t.Errorf("Truncate(%q,%d)=%q 宽度 %d 超限", c.in, c.max, got, VisibleWidth(got))
+		}
+		if !strings.HasSuffix(got, "…") {
+			t.Errorf("Truncate(%q,%d)=%q 应以省略号结尾", c.in, c.max, got)
+		}
+		if !strings.HasPrefix(c.in, strings.TrimSuffix(got, "…")) {
+			t.Errorf("Truncate(%q,%d)=%q 应为原串前缀+省略号", c.in, c.max, got)
+		}
+	}
+}
+
+func TestComputeWidths(t *testing.T) {
+	headers := []string{"PID", "命令"}
+	cells := [][]string{{"1", "/sbin/launchd"}, {"401", "中文进程名"}}
+	got := ComputeWidths(headers, cells)
+	if got[0] != 3 {
+		t.Errorf("PID 列宽期望 3, 实得 %d", got[0])
+	}
+	if got[1] != 13 { // /sbin/launchd=13 > 中文进程名=10
+		t.Errorf("命令列宽期望 13, 实得 %d", got[1])
+	}
+}
+
+func TestFormatCells(t *testing.T) {
+	p := proc.Process{PID: 522, User: "postgres", State: proc.StateRun, NI: 0,
+		CPU: 2.4, Mem: 3.0, Port: 5432, Res: 380 * 1024, CPUTime: 1102300, Cmd: "postgres: walwriter"}
+	cells := FormatCells(p)
+	if cells[0] != "522" || cells[1] != "postgres" {
+		t.Errorf("PID/用户 格式不符: %v", cells[0:2])
+	}
+	if !strings.Contains(cells[2], "运行") || !strings.Contains(cells[2], "R") {
+		t.Errorf("状态列期望 中文+代码, 实得 %q", cells[2])
+	}
+	if cells[4] != "2.4" || cells[5] != "3.0" {
+		t.Errorf("CPU/内存 格式不符: %v / %v", cells[4], cells[5])
+	}
+	if cells[6] != "5432" {
+		t.Errorf("端口期望 5432, 实得 %q", cells[6])
+	}
+	if cells[7] != "380.0M" {
+		t.Errorf("常驻内存期望 380.0M, 实得 %q", cells[7])
+	}
+	if cells[8] != "306:11" { // 1102300s = 306h11m
+		t.Errorf("CPU 时间期望 306:11, 实得 %q", cells[8])
+	}
+}
+
+func TestFormatCellsPortPlaceholder(t *testing.T) {
+	p := proc.Process{PID: 88, Port: 0, State: proc.StateSleep, Res: 24 * 1024, CPUTime: 9821, Cmd: "logd"}
+	cells := FormatCells(p)
+	if cells[6] != "-" {
+		t.Errorf("无端口期望占位符 '-', 实得 %q", cells[6])
+	}
+}
