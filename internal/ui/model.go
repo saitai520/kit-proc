@@ -24,6 +24,7 @@ type Model struct {
 	filtered    []proc.Process
 	opts        ViewOptions
 	cursor      int
+	view        int // 0=列表 1=树
 	searchFocus bool
 	dropOpen    bool
 	dropIdx     int
@@ -113,8 +114,31 @@ func (m Model) handleKeys(msg tea.KeyMsg) Model {
 	case "x":
 		m.opts = ViewOptions{SortCol: m.opts.SortCol, SortAsc: m.opts.SortAsc}
 		m.applyFilter()
+	case "1":
+		m.switchView(0)
+	case "2":
+		m.switchView(1)
 	}
 	return m
+}
+
+// switchView 切换列表/树视图, 保持当前选中进程(PID)不变。
+func (m *Model) switchView(v int) {
+	if m.view == v {
+		return
+	}
+	pid := -1
+	if m.cursor >= 0 && m.cursor < len(m.filtered) {
+		pid = m.filtered[m.cursor].PID
+	}
+	m.view = v
+	m.cursor = 0
+	for i, p := range m.filtered {
+		if p.PID == pid {
+			m.cursor = i
+			break
+		}
+	}
 }
 
 // handleSearchKeys 搜索聚焦期间按键: 输入/退格/Esc, 其余吞掉。
@@ -218,6 +242,9 @@ func (m Model) View() string {
 		if _, err := m.source.List(); err != nil {
 			return "读取进程失败: " + err.Error()
 		}
+	}
+	if m.view == 1 {
+		return m.renderTree()
 	}
 
 	cells := make([][]string, len(m.filtered))
