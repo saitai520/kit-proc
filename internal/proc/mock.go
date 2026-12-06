@@ -118,6 +118,18 @@ func (s *MockSource) Detail(pid int, kind DetailKind) (string, error) {
 	}
 }
 
+// Ports 模拟端口快照: 由静态数据的 Port 字段派生(pid → [port])。
+func (s *MockSource) Ports() (map[int][]int, error) {
+	s.init()
+	ports := map[int][]int{}
+	for _, p := range s.procs {
+		if p.Port != 0 {
+			ports[p.PID] = []int{p.Port}
+		}
+	}
+	return ports, nil
+}
+
 var mockProcs = []Process{
 	{PID: 1, PPID: 0, User: "root", State: StateRun, NI: -20, CPU: 0.0, Mem: 0.1, Res: 15200, CPUTime: 65432, Cmd: "/sbin/launchd"},
 	{PID: 88, PPID: 1, User: "root", State: StateSleep, NI: 0, CPU: 0.0, Mem: 0.2, Res: 24300, CPUTime: 9821, Cmd: "/usr/libexec/logd"},

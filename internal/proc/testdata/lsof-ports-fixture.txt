@@ -1,0 +1,5 @@
+COMMAND   PID  USER     FD   TYPE             DEVICE SIZE/OFF NODE NAME
+launchd     1  root     6u  IPv6  0x8e2a6b1c9d0e1f2a      0t0  TCP *:22 (LISTEN)
+node      601  explore  22u IPv4  0x9f3b7c2d0e1f2a3b      0t0  TCP *:3000 (LISTEN)
+node      601  explore  24u IPv6  0xa04c8d3e1f2a3b4c      0t0  TCP 127.0.0.1:9229 (LISTEN)
+postgres  520  postgres  5u IPv4  0xb15d9e4f2a3b4c5d      0t0  TCP *:5432 (LISTEN)

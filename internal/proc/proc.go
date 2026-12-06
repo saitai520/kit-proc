@@ -53,6 +53,9 @@ type Source interface {
 	// Detail 查询深分页详情(线程/文件描述符/网络), 返回预格式化文本;
 	// 慢源(lsof 等)由实现方自行限时, 失败(权限/超时/无此进程)返回错误。
 	Detail(pid int, kind DetailKind) (string, error)
+	// Ports 全量监听端口快照(pid → 监听端口列表); 慢源(lsof), 由调用方降频异步调用,
+	// 失败(权限/超时)返回错误, 调用方静默保留上次结果。
+	Ports() (map[int][]int, error)
 }
 
 // DetailKind 深分页详情类别。
