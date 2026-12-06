@@ -12,7 +12,8 @@ import (
 // detailWidth 详情面板宽(含边框)。
 // 布局裁定: 宽终端(>=60 列)面板放主表右侧并排; 窄终端(<60 列)十列塞不下,
 // 面板改为覆盖全屏(替代表格渲染), 避免列挤压错位。
-const detailWidth = 34
+// Ticket 15: 38 为操作行最坏态(全置灰 36 宽)预留, 保证四标签永不折词。
+const detailWidth = 38
 
 // detailStyle 面板样式: 圆角边框, Width 控制内容宽并自动折行(完整命令不截断)。
 var detailStyle = lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).Width(detailWidth - 2)
@@ -81,7 +82,55 @@ func (m Model) renderDetail(p proc.Process) string {
 	} else {
 		b.WriteString(m.tabContent(p.PID))
 	}
+	// Ticket 15: 底部常驻操作行(原型 d-actions), 按状态置灰; 按下即全局快捷键同路径
+	b.WriteString("\n" + renderActionBar(p.State))
 	return detailStyle.Render(b.String())
+}
+
+// --- Ticket 15: 操作行(原型 d-actions 保真) ---
+
+// actionEntry 操作行一个入口: key 即面板内可按的键(与全局快捷键同一路径)。
+type actionEntry struct {
+	key     string
+	label   string
+	enabled bool
+}
+
+// actionEntries 按状态计算四入口(原型禁用语义):
+// stop/dead 禁 P, 非 stop 禁 R, dead 禁 K, N 恒可用(原型 renice 对 dead 无禁用)。
+func actionEntries(s proc.State) []actionEntry {
+	return []actionEntry{
+		{"P", "暂停", s != proc.StateStop && s != proc.StateDead},
+		{"R", "恢复", s == proc.StateStop},
+		{"N", "优先级", true},
+		{"K", "终止", s != proc.StateDead},
+	}
+}
+
+// actionEnabled 面板内按键对该状态进程是否可触发(与渲染置灰一致)。
+func actionEnabled(s proc.State, key string) bool {
+	for _, e := range actionEntries(s) {
+		if e.key == key {
+			return e.enabled
+		}
+	}
+	return false
+}
+
+// renderActionBar 操作行: 可用入口 accent 标签, 置灰 muted+前缀-。
+// 单空格分隔: 面板内容宽 32 放不下整行, 词边界折行; 双空格会使 lipgloss
+// 在前缀 "-" 后断词(连字符为断点), 破坏置灰标签完整性。
+func renderActionBar(s proc.State) string {
+	parts := make([]string, 0, 4)
+	for _, e := range actionEntries(s) {
+		tag := "[" + e.key + "]" + e.label
+		if e.enabled {
+			parts = append(parts, accentStyle.Render(tag))
+		} else {
+			parts = append(parts, mutedStyle.Render("-"+tag))
+		}
+	}
+	return strings.Join(parts, " ")
 }
 
 // --- Task 9: 深分页状态机(懒加载 + 缓存 + 异步回填) ---

@@ -219,9 +219,11 @@ func TestQuickStopAndContKeys(t *testing.T) {
 	if !strings.Contains(m.View(), "SIGSTOP") {
 		t.Errorf("页脚应有 SIGSTOP 消息: %q", m.View())
 	}
+	// Ticket 15: 详情面板操作行按状态禁用后, 面板打开时 r 对 run 态置灰被拦
+	// (stop 态 r 可触发由 TestPanelDisabledKeysBlockedByState 覆盖)
 	m = typeStr(m, "r")
-	if strings.Join(src.sigs, ",") != "401:SIGSTOP,401:SIGCONT" {
-		t.Fatalf("r 应发送 SIGCONT, 实得 %v", src.sigs)
+	if strings.Join(src.sigs, ",") != "401:SIGSTOP" {
+		t.Fatalf("run 态面板打开时 r 应被拦截, 实得 %v", src.sigs)
 	}
 }
 

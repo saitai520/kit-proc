@@ -247,6 +247,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			return m.switchDetailTab(d)
 		}
+		// Ticket 15: 面板打开时置灰入口不可触发(与操作行渲染同一状态判断, n 恒可用)
+		if m.detailOpen && (k == "p" || k == "r" || k == "k") {
+			if p, ok := m.currentRow(); ok && !actionEnabled(p.State, strings.ToUpper(k)) {
+				return m, nil
+			}
+		}
 		// SIGSTOP/SIGCONT 快捷键(需返回消息定时命令, 在 Update 层路由)
 		if k == "p" {
 			return m.sendSignal(proc.SigStop)

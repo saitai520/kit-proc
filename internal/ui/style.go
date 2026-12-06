@@ -31,6 +31,7 @@ var (
 	dangerStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("196"))
 	okMsgStyle  = lipgloss.NewStyle().Foreground(lipgloss.Color("82"))
 	accentStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("51")) // 标记标识
+	mutedStyle  = lipgloss.NewStyle().Foreground(lipgloss.Color("8"))  // 置灰(操作行禁用入口)
 )
 
 // levelStyles 占用率分档样式(与 levelOf 一一对应): 正常绿 / 偏高黄 / 危险红。
