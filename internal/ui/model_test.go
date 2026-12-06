@@ -285,16 +285,16 @@ func TestUserDropdownSelectAndAll(t *testing.T) {
 	if !m.dropOpen {
 		t.Fatal("u 应打开用户下拉")
 	}
-	// 选项: 全部用户 + explore + root + www-data (去重排序)
+	// 选项: 全部用户 + 首次出现序 root/explore/www-data (M5 保真: 原型 users
+	// 数组按 procs 首次出现序, 非字母序)
 	opts := m.dropOptions()
-	want := []string{"全部用户", "explore", "root", "www-data"}
+	want := []string{"全部用户", "root", "explore", "www-data"}
 	if strings.Join(opts, "|") != strings.Join(want, "|") {
 		t.Fatalf("下拉选项期望 %v, 实得 %v", want, opts)
 	}
 	m = applyKey(m, tea.KeyDown)
-	m = applyKey(m, tea.KeyDown)
-	if m.dropIdx != 2 {
-		t.Fatalf("两次下移后 dropIdx 应=2, 实得 %d", m.dropIdx)
+	if m.dropIdx != 1 {
+		t.Fatalf("一次下移后 dropIdx 应=1, 实得 %d", m.dropIdx)
 	}
 	m = update(m, tea.KeyMsg{Type: tea.KeyEnter})
 	if m.dropOpen {
@@ -313,12 +313,11 @@ func TestUserDropdownSelectAndAll(t *testing.T) {
 	if m.dropOpen || m.opts.User != "root" {
 		t.Fatalf("Esc 应关闭下拉且保持 root, 实得 open=%v user=%q", m.dropOpen, m.opts.User)
 	}
-	// 回到全部用户: 打开时 dropIdx 定位在当前用户(root=2), 上移两次到全部用户
+	// 回到全部用户: 打开时 dropIdx 定位在当前用户(root=1), 上移一次到全部用户
 	m = typeStr(m, "u")
-	if m.dropIdx != 2 {
-		t.Fatalf("打开时 dropIdx 应定位当前用户=2, 实得 %d", m.dropIdx)
+	if m.dropIdx != 1 {
+		t.Fatalf("打开时 dropIdx 应定位当前用户=1, 实得 %d", m.dropIdx)
 	}
-	m = applyKey(m, tea.KeyUp)
 	m = applyKey(m, tea.KeyUp)
 	m = update(m, tea.KeyMsg{Type: tea.KeyEnter})
 	if m.opts.User != "" || len(m.filtered) != 4 {

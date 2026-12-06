@@ -309,11 +309,14 @@ func (m Model) handleKeys(msg tea.KeyMsg) Model {
 			}
 		}
 	case "enter":
-		// Enter 语义裁定: 列表态开详情, 详情态再按关闭
+		// Enter 语义裁定: 列表态开详情, 详情态再按关闭;
+		// M5 保真: 重开(含同 pid 再次选中)重置到概览分页(原型树点击置 dtab="overview")
 		if m.detailOpen {
 			m.detailOpen = false
 		} else if len(m.filtered) > 0 {
 			m.detailOpen = true
+			m.tab = 0
+			m.dcache = nil
 		}
 	case "esc", "c":
 		// Ticket 14: Esc/c 关闭详情面板(c 为面板头部可见关闭入口的专用键位)
@@ -412,7 +415,8 @@ func (m Model) handleDropKeys(msg tea.KeyMsg) Model {
 // allUsersLabel 用户下拉的"全部用户"选项哨兵。
 const allUsersLabel = "全部用户"
 
-// dropOptions 下拉选项: 全部用户 + 去重排序用户列表。
+// dropOptions 下拉选项: 全部用户 + 去重用户列表(M5 保真: 按首次出现序,
+// 对应原型 users 数组顺序, 非字母序)。
 func (m Model) dropOptions() []string {
 	users := make([]string, 0, 8)
 	seen := map[string]bool{}
@@ -422,7 +426,6 @@ func (m Model) dropOptions() []string {
 			users = append(users, p.User)
 		}
 	}
-	slices.Sort(users)
 	return append([]string{allUsersLabel}, users...)
 }
 

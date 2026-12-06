@@ -113,6 +113,22 @@ func TestEscLayering(t *testing.T) {
 	}
 }
 
+// M5 保真: 再次选中同 pid(面板重开)重置到概览分页(原型树节点点击置 dtab="overview")。
+func TestReopenDetailResetsToOverviewTab(t *testing.T) {
+	m := New(twoUserStub{})
+	m = applyMsg(m, tea.WindowSizeMsg{Width: 120, Height: 30})
+	m = applyKey(m, tea.KeyEnter) // 详情开
+	m = typeStr(m, "l")           // 切到线程页
+	if m.tab != 1 {
+		t.Fatalf("前置: 应切到线程页, 实得 tab=%d", m.tab)
+	}
+	m = applyKey(m, tea.KeyEsc)   // 关面板
+	m = applyKey(m, tea.KeyEnter) // 同 pid 重开
+	if !m.detailOpen || m.tab != 0 {
+		t.Errorf("重开详情应回到概览页, 实得 open=%v tab=%d", m.detailOpen, m.tab)
+	}
+}
+
 type refreshStub struct {
 	noopActions
 	calls int
