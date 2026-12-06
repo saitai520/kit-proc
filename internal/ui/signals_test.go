@@ -261,6 +261,10 @@ func TestNOpensReniceDialog(t *testing.T) {
 	if !m.reniceOpen {
 		t.Fatal("n 应打开 renice 弹窗")
 	}
+	// Important-4 保真: 打开时预填当前 NI(原型 renice-input.value=p.ni)
+	if m.reniceBuf != "5" {
+		t.Fatalf("打开时应预填当前 NI=5, 实得 %q", m.reniceBuf)
+	}
 	out := m.View()
 	if !strings.Contains(out, "renice") || !strings.Contains(out, "-20..19") {
 		t.Errorf("renice 弹窗应含提示: %q", out)
@@ -302,18 +306,21 @@ func TestReniceOutOfRangeInlineError(t *testing.T) {
 	}
 }
 
-// 合法输入确认生效; 退格可修正。
+// 合法输入确认生效; 退格可修正。旧断言(打开后缓冲为空, 键入即全量输入)作废:
+// Important-4 裁定打开时预填当前 NI, 键入前须先退格清空。
 func TestReniceValidInputApplies(t *testing.T) {
 	src := newActionStub()
 	m := New(src)
 	m = applyMsg(m, tea.WindowSizeMsg{Width: 120, Height: 30})
 	m = typeStr(m, "n")
-	m = typeStr(m, "15")
-	m = applyKey(m, tea.KeyBackspace)
-	if m.reniceBuf != "1" {
-		t.Fatalf("退格后缓冲应为 1, 实得 %q", m.reniceBuf)
+	if m.reniceBuf != "5" {
+		t.Fatalf("前置: 打开应预填 NI=5, 实得 %q", m.reniceBuf)
 	}
-	m = typeStr(m, "2")
+	m = applyKey(m, tea.KeyBackspace)
+	if m.reniceBuf != "" {
+		t.Fatalf("退格应清空预填, 实得 %q", m.reniceBuf)
+	}
+	m = typeStr(m, "12")
 	m = update(m, tea.KeyMsg{Type: tea.KeyEnter})
 	if m.reniceOpen {
 		t.Fatal("合法输入确认后弹窗应关闭")
@@ -333,6 +340,7 @@ func TestReniceFailureShowsFooterError(t *testing.T) {
 	m := New(src)
 	m = applyMsg(m, tea.WindowSizeMsg{Width: 120, Height: 30})
 	m = typeStr(m, "n")
+	m = applyKey(m, tea.KeyBackspace) // 打开时已预填当前 NI(I4), 先退格清空
 	m = typeStr(m, "5")
 	m = update(m, tea.KeyMsg{Type: tea.KeyEnter})
 	out := m.View()

@@ -46,6 +46,20 @@ func (m Model) targets() []int {
 // batch 当前是否批量操作(有标记)。
 func (m Model) batch() bool { return len(m.marked) > 0 }
 
+// renicePrefill renice 弹窗预填值: 首个目标(标记优先, 回退选中)的当前 NI。
+func (m Model) renicePrefill() int {
+	ts := m.targets()
+	if len(ts) == 0 {
+		return 0
+	}
+	for _, p := range m.procs {
+		if p.PID == ts[0] {
+			return p.NI
+		}
+	}
+	return 0
+}
+
 // targetLabel 弹窗/消息的目标表述: 批量 "N 个进程", 单个 "PID X"。
 func (m Model) targetLabel(n int) string {
 	if m.batch() {

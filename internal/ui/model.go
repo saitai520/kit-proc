@@ -4,6 +4,7 @@ package ui
 import (
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -291,7 +292,7 @@ func (m Model) handleKeys(msg tea.KeyMsg) Model {
 	case "n":
 		if len(m.filtered) > 0 {
 			m.reniceOpen = true
-			m.reniceBuf = ""
+			m.reniceBuf = strconv.Itoa(m.renicePrefill())
 			m.reniceErr = ""
 		}
 	case " ":

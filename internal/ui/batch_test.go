@@ -176,6 +176,11 @@ func TestBatchReniceAppliesToAll(t *testing.T) {
 	if !strings.Contains(m.View(), "renice 2 个进程") {
 		t.Errorf("renice 批量弹窗应以数量表述: %q", m.View())
 	}
+	// Important-4: 打开时预填首个目标(标记 401)的 NI=5, 退格清空后再键入
+	if m.reniceBuf != "5" {
+		t.Fatalf("批量打开应预填首个目标 NI=5, 实得 %q", m.reniceBuf)
+	}
+	m = applyKey(m, tea.KeyBackspace)
 	m = typeStr(m, "5")
 	m = update(m, tea.KeyMsg{Type: tea.KeyEnter})
 	if strings.Join(src.nices, ",") != "401:5,88:5" {
