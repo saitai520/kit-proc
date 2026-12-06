@@ -99,3 +99,29 @@ func TestFormatCellsPortPlaceholder(t *testing.T) {
 		t.Errorf("无端口期望占位符 '-', 实得 %q", cells[6])
 	}
 }
+
+// 窗口总宽受限时, 列宽应收缩(命令列吸收差额), 保证行不超宽。
+func TestShrinkWidths(t *testing.T) {
+	widths := []int{5, 8, 45}
+	got := ShrinkWidths(widths, 30) // 总宽 5+8+45+2*2=62 → 收缩到 30
+	total := 0
+	for _, w := range got {
+		total += w
+	}
+	// 分隔符 2 * (列数-1)
+	if total+2*(len(got)-1) != 30 {
+		t.Errorf("收缩后总宽期望 30, 实得 %d (宽度 %v)", total+2*(len(got)-1), got)
+	}
+	// 命令列(末列)吸收收缩
+	if got[2] >= 45 {
+		t.Errorf("命令列应收缩, 实得 %d", got[2])
+	}
+	// 前列不动
+	if got[0] != 5 || got[1] != 8 {
+		t.Errorf("前列不应收缩: %v", got)
+	}
+	// 宽度充裕时不收缩
+	if got2 := ShrinkWidths(widths, 200); got2[2] != 45 {
+		t.Errorf("宽度充裕时不应收缩, 实得 %v", got2)
+	}
+}

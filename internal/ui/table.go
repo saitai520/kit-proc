@@ -4,13 +4,14 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/charmbracelet/lipgloss"
 	"github.com/mattn/go-runewidth"
 	"kit-proc/internal/proc"
 )
 
-// VisibleWidth 字符串的终端显示宽度 (CJK 计 2)。
+// VisibleWidth 字符串的终端显示宽度 (CJK 计 2, 忽略 ANSI 转义序列)。
 func VisibleWidth(s string) int {
-	return runewidth.StringWidth(s)
+	return lipgloss.Width(s)
 }
 
 // Truncate 按显示宽度截断, 超长时以省略号结尾。
@@ -52,6 +53,47 @@ func ComputeWidths(headers []string, cells [][]string) []int {
 		}
 	}
 	return widths
+}
+
+// ShrinkWidths 当列宽合计超出窗口总宽时收缩: 末列(命令列)先吸收差额,
+// 仍不足则从最宽列逐列各减 1, 每列保底 1。宽度充裕时原样返回。
+// 极窄窗口(各列保底+分隔符仍超宽)无法完全容纳, 以最小宽溢出。
+func ShrinkWidths(widths []int, maxWidth int) []int {
+	out := append([]int(nil), widths...)
+	if maxWidth <= 0 || len(out) == 0 {
+		return out
+	}
+	total := 2 * (len(out) - 1)
+	for _, w := range out {
+		total += w
+	}
+	if total <= maxWidth {
+		return out
+	}
+	take := total - maxWidth
+	last := len(out) - 1
+	cut := take
+	if cut > out[last]-1 {
+		cut = out[last] - 1
+	}
+	if cut > 0 {
+		out[last] -= cut
+		take -= cut
+	}
+	for take > 0 {
+		idx := -1
+		for i, w := range out {
+			if idx == -1 || w > out[idx] {
+				idx = i
+			}
+		}
+		if idx < 0 || out[idx] <= 1 {
+			break // 全部到保底, 不再收缩
+		}
+		out[idx]--
+		take--
+	}
+	return out
 }
 
 // FormatCells 一行十列的单元格文本。

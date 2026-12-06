@@ -134,3 +134,44 @@ func TestModelViewFitsTerminalHeight(t *testing.T) {
 		t.Errorf("表头应常驻首行, 实得 %q", lines[0])
 	}
 }
+
+// 窄终端下渲染行不超窗口宽, 各行等宽保持列对齐, 长命令被截断。
+func TestModelNarrowWidthKeepsAlignment(t *testing.T) {
+	m := New(manyProcStub{}) // 命令列 "c" 短, 换长命令源
+	m = applyMsg(m, tea.WindowSizeMsg{Width: 60, Height: 30})
+	lines := strings.Split(m.View(), "\n")
+	if len(lines) == 0 {
+		t.Fatal("无渲染输出")
+	}
+	head := VisibleWidth(lines[0])
+	if head > 60 {
+		t.Fatalf("表头宽 %d 超窗口 60", head)
+	}
+	for i, line := range lines {
+		w := VisibleWidth(line)
+		if w > 60 {
+			t.Errorf("第 %d 行宽 %d 超窗口 60", i, w)
+		}
+		if w != head {
+			t.Errorf("第 %d 行宽 %d 与表头 %d 不一致, 列对齐破坏: %q", i, w, head, line)
+		}
+	}
+}
+
+type longCmdStub struct{}
+
+func (longCmdStub) List() ([]proc.Process, error) {
+	return []proc.Process{
+		{PID: 1, User: "explore", State: proc.StateSleep, Cmd: "/Applications/Chrome.app/Contents/MacOS/Chrome --very-long-flag=value"},
+		{PID: 2, User: "explore", State: proc.StateRun, Cmd: "中文命令参数很长很长很长很长很长很长"},
+	}, nil
+}
+
+func TestModelNarrowWidthTruncatesCmd(t *testing.T) {
+	m := New(longCmdStub{})
+	m = applyMsg(m, tea.WindowSizeMsg{Width: 60, Height: 30})
+	out := m.View()
+	if !strings.Contains(out, "…") {
+		t.Errorf("窄窗口下长命令应截断含省略号: %q", out)
+	}
+}

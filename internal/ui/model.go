@@ -72,6 +72,7 @@ func (m Model) View() string {
 		cells[i] = FormatCells(p)
 	}
 	widths := ComputeWidths(headers, cells)
+	widths = ShrinkWidths(widths, m.width)
 
 	// 视窗: 高度有限时只渲染表头+可见行, 光标行保持可见
 	maxRows := m.height - 1 // 表头占一行
