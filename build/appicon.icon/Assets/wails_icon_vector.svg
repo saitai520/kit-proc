@@ -1,9 +1,13 @@
-<?xml version="1.0" encoding="UTF-8" standalone="no"?>
-<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
-<svg width="100%" height="100%" viewBox="0 0 583 533" version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xml:space="preserve" xmlns:serif="http://www.serif.com/" style="fill-rule:evenodd;clip-rule:evenodd;stroke-linejoin:round;stroke-miterlimit:2;">
-    <g transform="matrix(1,0,0,1,-246,-251)">
-        <g id="Ebene1">
-            <path d="M246,251L265,784L401,784L506,450L507,450L505,784L641,784L829,251L682,251L596,567L595,567L596,251L478,251L378,568L391,251L246,251Z"/>
-        </g>
-    </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- kit-proc: 暗色底 + 进程仪表条, 与应用 token 一致 (#0b0f14 / #4ade80 / #fbbf24) -->
+  <rect x="100" y="100" width="824" height="824" rx="184" fill="#0b0f14"/>
+  <!-- 顶部状态点 + 标题槽 -->
+  <circle cx="256" cy="276" r="30" fill="#4ade80"/>
+  <rect x="316" y="246" width="190" height="60" rx="30" fill="#1a2330"/>
+  <!-- 仪表条: 彩色段 + 灰色槽 -->
+  <rect x="224" y="384" width="520" height="56" rx="28" fill="#4ade80"/>
+  <rect x="224" y="508" width="428" height="56" rx="28" fill="#4ade80"/>
+  <rect x="224" y="632" width="230" height="56" rx="28" fill="#fbbf24"/>
+  <rect x="676" y="508" width="124" height="56" rx="28" fill="#1a2330"/>
+  <rect x="476" y="632" width="324" height="56" rx="28" fill="#1a2330"/>
 </svg>
