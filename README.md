@@ -31,6 +31,8 @@ SKIP_BUILD=1 ./scripts/install.sh # 跳过构建, 直接安装 bin/ 里现成的
 wails3 dev                 # 真实数据源开发（热更新, 窗口模式）
 KIT_PROC_MOCK=1 wails3 dev # 36 个模拟进程, 无需权限
 wails3 task build:server   # server 模式: 纯 HTTP 服务 UI（浏览器打开 localhost:8080, 可用 Chrome 调试绑定）
+go build -tags mcp -o bin/kit-proc-mcp . && KIT_PROC_MOCK=1 WAILS_MCP_PORT=9099 ./bin/kit-proc-mcp
+./scripts/e2e-mcp.sh       # E2E: 经 wails3 运行时 MCP 驱动真实 webview（需先跑上面两条）
 ```
 
 纯浏览器打开 vite 端口（9245）时后端桥接不可达, 前端自动回退内置 mock 数据。
