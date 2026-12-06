@@ -149,9 +149,12 @@ svg{width:var(--sz-icon);height:var(--sz-icon);stroke:currentColor;fill:none;str
 
 /* ===== main ===== */
 .main{flex:1;display:flex;min-height:0}
-.master{flex:1;display:flex;flex-direction:column;min-width:0}
+.master{flex:1;display:flex;flex-direction:column;min-width:0;min-height:0}
+/* Vue 挂载根也要进 body 的纵向 flex 链, 否则被内容撑高导致整页滚动 */
+#app{flex:1;display:flex;flex-direction:column;min-height:0}
 .tblwrap{flex:1;overflow:auto;min-height:0}
-table{width:100%;border-collapse:collapse}
+/* separate: WebKit 下 collapse 会使 sticky 表头失效 */
+table{width:100%;border-collapse:separate;border-spacing:0}
 thead th{
   position:sticky;top:0;z-index:5;background:var(--surface);
   text-align:left;font-weight:400;font-size:var(--fs-xs);color:var(--fg-mute);
@@ -160,7 +163,8 @@ thead th{
 th.sortable{cursor:pointer;user-select:none}
 th.sortable:hover{color:var(--fg)}
 th .dir{color:var(--accent);font-size:var(--fs-2xs)}
-tbody tr{cursor:pointer;border-bottom:1px solid var(--border-soft);transition:background var(--t-fast) var(--ease)}
+tbody tr{cursor:pointer;transition:background var(--t-fast) var(--ease)}
+tbody td{border-bottom:1px solid var(--border-soft)}
 tbody tr:hover{background:var(--surface-2)}
 tbody tr[aria-selected="true"]{background:color-mix(in srgb,var(--accent) 10%,transparent)}
 tbody tr[aria-selected="true"] td:first-child{box-shadow:inset var(--sp-0) 0 0 var(--accent)}
