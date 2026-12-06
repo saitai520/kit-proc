@@ -190,7 +190,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// F5 手动刷新: 立即重采样并以页脚消息反馈(r/R 已被信号占用, 故用 F5)
 		if k == "f5" {
 			m.reload()
-			m.applyFilter()
+			m.applyPorts() // 与 2s 刷新同路径: ps 数据不含端口, 用缓存回填
 			m.syncDetail()
 			return m.withMsgf(false, "已手动刷新")
 		}

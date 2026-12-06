@@ -55,10 +55,14 @@ func RenderStats(s proc.SystemStats) string {
 		st := levelStyles[levelOf(pct)]
 		return fmt.Sprintf("%s [%s] %.1f%%", label, st.Render(gaugeBar(pct)), pct)
 	}
+	swapSeg := gauge("SWAP", s.Swap)
+	if s.Swap < 0 { // SwapNone: 无交换分区, 仅此段降级
+		swapSeg = "SWAP --"
+	}
 	parts := []string{
 		gauge("CPU", s.CPU),
 		gauge("MEM", s.Mem),
-		gauge("SWAP", s.Swap),
+		swapSeg,
 		fmt.Sprintf("LOAD %.2f/%.2f/%.2f", s.Load1, s.Load5, s.Load15),
 		"UP " + FormatUptime(s.Uptime),
 	}

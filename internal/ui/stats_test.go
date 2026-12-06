@@ -82,6 +82,22 @@ func TestRenderStatsLayout(t *testing.T) {
 	}
 }
 
+// 无交换分区(Swap<0 哨兵): 仅 SWAP 段降级为 "--", 其余段照常。
+func TestRenderStatsNoSwapDegradesSwapOnly(t *testing.T) {
+	sf := statsFixture()
+	sf.Swap = -1
+	out := RenderStats(sf)
+	if !strings.Contains(out, "SWAP --") {
+		t.Errorf("无交换应渲染 SWAP --, 实得 %q", out)
+	}
+	if !strings.Contains(out, "CPU [███░░░░░] 42.1%") || !strings.Contains(out, "MEM [█████░░░] 61.3%") {
+		t.Errorf("其余段不应受无交换影响, 实得 %q", out)
+	}
+	if strings.Contains(out, "░") && strings.Contains(out, "SWAP [") {
+		t.Errorf("SWAP 段不应再有仪表: %q", out)
+	}
+}
+
 // 色彩降级验收: 四档 profile 下统计条渲染可读;
 // Ascii 档不得含 ANSI 转义, 其余三档必须着色。
 func TestRenderStatsColorProfiles(t *testing.T) {

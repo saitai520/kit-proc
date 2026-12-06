@@ -60,7 +60,11 @@ type Source interface {
 	SystemStats() (SystemStats, error)
 }
 
-// SystemStats 顶栏资源统计条的一次采样。百分比均为 0-100。
+// SwapNone 无交换分区哨兵值(SystemStats.Swap 专用)。
+const SwapNone = -1
+
+// SystemStats 顶栏资源统计条的一次采样。百分比均为 0-100;
+// Swap < 0(SwapNone)表示无交换分区, UI 仅降级 SWAP 段。
 type SystemStats struct {
 	CPU    float64
 	Mem    float64

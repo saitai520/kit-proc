@@ -88,9 +88,24 @@ func TestManualRefreshTriggersReloadAndFeedback(t *testing.T) {
 	}
 }
 
-func TestFooterHintLineFollowsView(t *testing.T) {
+// Important 修复回归: 键盘路由与视图无关, 树视图页脚提示必须如实覆盖全部生效键。
+func TestTreeHintCoversAllEffectiveKeys(t *testing.T) {
 	m := New(procStub{})
-	m = applyMsg(m, tea.WindowSizeMsg{Width: 120, Height: 30})
+	m = applyMsg(m, tea.WindowSizeMsg{Width: 260, Height: 30})
+	m = typeStr(m, "2")
+	out := m.View()
+	for _, want := range []string{"space 标记", "k 终止", "n 优先级", "p 暂停",
+		"/ 搜索", "x 清过滤", "tab 排序列", "enter 详情", "↑/↓ 移动", "esc 关闭面板"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("树视图页脚提示缺 %q(该键在树视图下实际生效)", want)
+		}
+	}
+}
+
+func TestFooterHintLineFollowsView(t *testing.T) {
+	// 宽终端: 提示行完整渲染(尾部键位不被截断)
+	m := New(procStub{})
+	m = applyMsg(m, tea.WindowSizeMsg{Width: 260, Height: 30})
 	out := m.View()
 	if !strings.Contains(out, "? 帮助") || !strings.Contains(out, "F5 刷新") {
 		t.Errorf("列表视图页脚应含按键提示, 实得 %q", out)

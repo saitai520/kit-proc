@@ -147,7 +147,7 @@ func TestModelNarrowWidthKeepsAlignment(t *testing.T) {
 	if len(lines) == 0 {
 		t.Fatal("无渲染输出")
 	}
-	// 表格区 = 搜索/统计行之后的表头 + 数据行 (末两行提示+页脚不参与列对齐)
+	// 表格区 = 搜索/统计行之后的表头 + 数据行; 页脚提示行宽度一并断言(不超高)
 	head := VisibleWidth(lines[2])
 	if head > 60 {
 		t.Fatalf("表头宽 %d 超窗口 60", head)
@@ -161,6 +161,14 @@ func TestModelNarrowWidthKeepsAlignment(t *testing.T) {
 		if w != head {
 			t.Errorf("第 %d 行宽 %d 与表头 %d 不一致, 列对齐破坏: %q", i, w, head, line)
 		}
+	}
+	// 页脚提示行(含截断)与状态行都不得超窗口宽, 否则换行破坏高度预算
+	hint := lines[len(lines)-2]
+	if w := VisibleWidth(hint); w > 60 {
+		t.Errorf("页脚提示行宽 %d 超窗口 60, 应截断: %q", w, hint)
+	}
+	if w := VisibleWidth(lines[len(lines)-1]); w > 60 {
+		t.Errorf("页脚状态行宽 %d 超窗口 60", w)
 	}
 }
 

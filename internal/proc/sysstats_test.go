@@ -1,6 +1,7 @@
 package proc
 
 import (
+	"errors"
 	"math"
 	"testing"
 	"time"
@@ -73,8 +74,8 @@ func TestParseSwapUsage(t *testing.T) {
 	if !approx(pct, 22.01) {
 		t.Errorf("swap 占用应约 22.01%%, 实得 %.2f", pct)
 	}
-	if _, err := ParseSwapUsage("total = 0.00M  used = 0.00M"); err == nil {
-		t.Error("total 为 0 应报错(避免除零)")
+	if _, err := ParseSwapUsage("total = 0.00M  used = 0.00M"); !errors.Is(err, ErrNoSwap) {
+		t.Errorf("total 为 0 应报 ErrNoSwap, 实得 %v", err)
 	}
 }
 
