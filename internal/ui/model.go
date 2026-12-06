@@ -147,7 +147,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.width, m.height = msg.Width, msg.Height
 	case refreshMsg:
 		m.reload()
-		m.applyFilter()
+		m.applyPorts() // ps 数据不含端口, 用缓存回填(重算过滤)
 		m.syncDetail() // 选中 pid 变化(含被终止)即失效深分页缓存
 		return m, refreshTick()
 	case portsTickMsg:

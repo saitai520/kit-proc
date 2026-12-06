@@ -4,6 +4,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"kit-proc/internal/proc"
@@ -132,6 +133,20 @@ func TestPortsErrorSilentKeepLast(t *testing.T) {
 	m = drivePortCycle(t, m, src)
 	if m.filtered[0].Port != 3000 {
 		t.Errorf("再次失败应保留上次结果 3000, 实得 %d", m.filtered[0].Port)
+	}
+}
+
+// 2s 主刷新(reload 重建 procs)不得丢失端口回填, 否则端口列在两次采集间闪回 "-"。
+func TestPortsSurviveTwoSecondRefresh(t *testing.T) {
+	src := &portsStub{}
+	m := New(src)
+	m = drivePortCycle(t, m, src)
+	if m.filtered[0].Port != 3000 {
+		t.Fatalf("前置: 端口应已回填, 实得 %d", m.filtered[0].Port)
+	}
+	m = applyMsg(m, refreshMsg(time.Now()))
+	if m.filtered[0].Port != 3000 {
+		t.Errorf("2s 刷新后端口应保留 3000, 实得 %d", m.filtered[0].Port)
 	}
 }
 
