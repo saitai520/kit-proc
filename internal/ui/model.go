@@ -123,7 +123,9 @@ func (m *Model) applyFilter() {
 	if p, ok := m.currentRow(); ok {
 		pid, tracked = p.PID, true
 	}
-	m.filtered = FilterSort(m.procs, m.opts)
+	o := m.opts
+	o.Ports = m.ports // 搜索需端口集合任意端口命中
+	m.filtered = FilterSort(m.procs, o)
 	// 刷新后已消失进程的标记自动清除
 	if len(m.marked) > 0 {
 		for pid := range m.marked {
@@ -529,10 +531,8 @@ func (m Model) View() string {
 	cells := make([][]string, len(m.filtered))
 	for i, p := range m.filtered {
 		cells[i] = FormatCells(p)
-		// Ticket 08: 多端口显示首个+N(端口列)
-		if n := len(m.ports[p.PID]); n > 1 {
-			cells[i][6] = fmt.Sprintf(":%d +%d", p.Port, n-1)
-		}
+		// Ticket 12: 端口列完整渲染多端口, 超宽由 renderRow 既有截断收口
+		cells[i][6] = FormatPorts(m.portList(p.PID, p.Port))
 		// Ticket 05: 命令列内联标记标识(accent 样式)
 		if m.marked[p.PID] {
 			cells[i][9] = accentStyle.Render(cells[i][9] + " [已标记]")
