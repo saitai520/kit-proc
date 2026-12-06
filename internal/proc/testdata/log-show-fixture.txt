@@ -1,0 +1,4 @@
+Timestamp               Ty Process[PID:TID]
+2026-12-06 08:00:01.123 If myserver[601:abc123] listening on *:3000
+2026-12-06 08:00:02.456 Ef myserver[601:abc123] db connect failed: timeout
+2026-12-06 08:00:03.789 Ff myserver[601:abc123] worker exited unexpectedly

@@ -82,4 +82,5 @@ const (
 	DetailThreads DetailKind = "threads"
 	DetailFds     DetailKind = "fds"
 	DetailConns   DetailKind = "conns"
+	DetailLog     DetailKind = "log"
 )

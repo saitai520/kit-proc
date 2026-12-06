@@ -87,9 +87,10 @@ func (m Model) renderDetail(p proc.Process) string {
 // --- Task 9: 深分页状态机(懒加载 + 缓存 + 异步回填) ---
 
 // detailTabs 分页标签, tabKinds 与之对应; 0 号为既有概览(不查询)。
-var detailTabs = []string{"概览", "线程", "FD", "网络"}
+// Ticket 16: 第 5 分页"日志"。
+var detailTabs = []string{"概览", "线程", "FD", "网络", "日志"}
 
-var tabKinds = [4]proc.DetailKind{"", proc.DetailThreads, proc.DetailFds, proc.DetailConns}
+var tabKinds = [5]proc.DetailKind{"", proc.DetailThreads, proc.DetailFds, proc.DetailConns, proc.DetailLog}
 
 // detailKey 缓存键: 选中 pid + 分页类别。
 type detailKey struct {
@@ -166,6 +167,10 @@ func (m Model) tabContent(pid int) string {
 	case e.loading:
 		return "加载中..."
 	case e.err != nil:
+		if tabKinds[m.tab] == proc.DetailLog {
+			// 日志失败文案裁定形态: "日志查询失败: <原因>"
+			return "日志查询失败: " + e.err.Error()
+		}
 		return "查询失败: " + e.err.Error()
 	case e.text == "":
 		return "暂无数据"

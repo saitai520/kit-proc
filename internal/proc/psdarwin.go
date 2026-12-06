@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os/exec"
+	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
@@ -100,9 +101,61 @@ func (s PSSource) Detail(pid int, kind DetailKind) (string, error) {
 			return fds, nil
 		}
 		return conns, nil
+	case DetailLog:
+		// macOS: 统一日志; Linux: systemd journal(不可用给可读文案)
+		if runtime.GOOS == "darwin" {
+			out, err := exec.CommandContext(ctx, "log", "show", "--style", "compact",
+				"--last", "2m", "--predicate", fmt.Sprintf("processID == %d", pid)).Output()
+			if err != nil {
+				return "", logErr("日志查询失败", ctx, err)
+			}
+			return ParseLogOutput(string(out)), nil
+		}
+		if _, err := exec.LookPath("journalctl"); err != nil {
+			return "", errors.New("本系统无 journalctl, 无法读取进程日志")
+		}
+		out, err := exec.CommandContext(ctx, "journalctl", fmt.Sprintf("_PID=%d", pid),
+			"-n", "50", "--no-pager", "-q").Output()
+		if err != nil {
+			return "", logErr("日志查询失败", ctx, err)
+		}
+		return ParseLogOutput(string(out)), nil
 	default:
 		return "", fmt.Errorf("未知详情类别 %q", kind)
 	}
+}
+
+// logErr 日志查询失败统一文案: 超时单列, 其余附原因。
+func logErr(op string, ctx context.Context, err error) error {
+	if ctx.Err() != nil {
+		return fmt.Errorf("%s: 查询超时(5s)", op)
+	}
+	return fmt.Errorf("%s: %v", op, err)
+}
+
+// logMaxLines 日志分页输出上限: 最多保留最近 50 行。
+const logMaxLines = 50
+
+// ParseLogOutput 解析日志原始输出为文本行:
+// 去除 log show --style compact 的表头行, 逐行保留原样(时间戳/级别已含);
+// 超过 logMaxLines 行取尾部(最近日志)。
+func ParseLogOutput(out string) string {
+	lines := strings.Split(strings.TrimRight(out, "\n"), "\n")
+	var kept []string
+	for i, line := range lines {
+		// 首行表头 "Timestamp  Ty  Process[PID:TID]"; 数据行以日期开头不会撞上
+		if i == 0 && strings.HasPrefix(line, "Timestamp") {
+			continue
+		}
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		kept = append(kept, line)
+	}
+	if len(kept) > logMaxLines {
+		kept = kept[len(kept)-logMaxLines:]
+	}
+	return strings.Join(kept, "\n")
 }
 
 // lsofConnTypes 视为网络连接的 TYPE 列值(macOS 为 IPv4/IPv6, Linux 为 TCP/UDP)。
