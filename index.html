@@ -1,0 +1,927 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>kit-proc · 用户进程管理</title>
+<style>
+/* ===== primitive tokens ===== */
+:root{
+  --c-bg-0:#0b0f14;
+  --c-bg-1:#10161d;
+  --c-bg-2:#161e27;
+  --c-fg-hi:#e2e8f0;
+  --c-fg:#aeb8c4;
+  --c-fg-mute:#8b96a4;
+  --c-line:#242e3a;
+  --c-line-soft:#1a2330;
+  --c-accent:#4ade80;
+  --c-danger:#f87171;
+  --c-warn:#fbbf24;
+  --c-info:#67e8f9;
+  --f-mono:"JetBrains Mono","SFMono-Regular",ui-monospace,Menlo,Consolas,monospace;
+  --sp-0:2px;--sp-1:4px;--sp-2:8px;--sp-3:12px;--sp-4:16px;--sp-5:24px;--sp-6:32px;--sp-7:48px;
+  --fs-2xs:10px;--fs-xs:11px;--fs-sm:12px;--fs-md:13px;--fs-lg:14px;--fs-xl:16px;--fs-2xl:18px;--fs-hero:34px;
+  --r-0:2px;--r-1:3px;--r-2:6px;--r-pill:10px;
+  --t-fast:120ms;--t-med:200ms;--ease:ease-out;
+  --sz-icon:14px;--sz-icon-lg:16px;--sz-icon-xl:24px;
+  --sz-dot:6px;--sz-bar:4px;
+  --w-stat:110px;--w-meter-min:60px;--w-cpubar:48px;
+  --w-search:180px;--w-search-sm:120px;
+  --w-detail:360px;--w-detail-mid:480px;--w-modal:440px;--w-kv-label:96px;--w-port:96px;
+  --pad-search-icon:28px;
+  --shadow-1:0 8px 24px color-mix(in srgb,var(--c-bg-0) 60%,transparent);
+  --shadow-2:0 16px 48px color-mix(in srgb,var(--c-bg-0) 70%,transparent);
+}
+/* ===== semantic tokens ===== */
+:root{
+  --bg:var(--c-bg-0);
+  --surface:var(--c-bg-1);
+  --surface-2:var(--c-bg-2);
+  --fg:var(--c-fg);
+  --fg-strong:var(--c-fg-hi);
+  --fg-mute:var(--c-fg-mute);
+  --border:var(--c-line);
+  --border-soft:var(--c-line-soft);
+  --accent:var(--c-accent);
+  --action:var(--c-accent);
+  --action-destructive:var(--c-danger);
+  --status-run:var(--c-accent);
+  --status-wait:var(--c-warn);
+  --status-stop:var(--c-info);
+  --status-dead:var(--c-danger);
+  --focus-ring:0 0 0 2px var(--bg),0 0 0 4px var(--accent);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{
+  background:var(--bg);color:var(--fg);
+  font-family:var(--f-mono);font-size:var(--fs-md);line-height:1.5;
+  display:flex;flex-direction:column;
+  -webkit-font-smoothing:antialiased;
+}
+button,input{font:inherit;color:inherit}
+button{background:none;border:none;cursor:pointer}
+:focus-visible{outline:none;box-shadow:var(--focus-ring);border-radius:var(--r-1)}
+svg{width:var(--sz-icon);height:var(--sz-icon);stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+
+/* ===== header ===== */
+.hdr{
+  display:flex;align-items:center;gap:var(--sp-4);
+  padding:var(--sp-2) var(--sp-4);
+  border-bottom:1px solid var(--border);
+  background:var(--surface);
+  flex-wrap:wrap;
+}
+.brand{font-size:var(--fs-hero);font-weight:700;color:var(--fg-strong);letter-spacing:-.02em;white-space:nowrap;line-height:1}
+.brand b{color:var(--accent)}
+.tabs{display:flex;gap:var(--sp-1)}
+.tab{
+  padding:var(--sp-1) var(--sp-3);color:var(--fg-mute);
+  border-radius:var(--r-1);transition:color var(--t-fast) var(--ease),background var(--t-fast) var(--ease);
+}
+.tab:hover{color:var(--fg);background:var(--surface-2)}
+.tab[aria-selected="true"]{color:var(--accent);background:var(--surface-2)}
+.hdr-actions{display:flex;gap:var(--sp-2);margin-left:auto;align-items:center;flex-wrap:wrap;min-width:0}
+.search{position:relative;display:flex;align-items:center;flex:1;min-width:var(--w-search-sm)}
+.search svg{position:absolute;left:var(--sp-2);color:var(--fg-mute);pointer-events:none}
+.search input{
+  background:var(--surface-2);border:1px solid var(--border-soft);
+  border-radius:var(--r-1);padding:var(--sp-1) var(--sp-2) var(--sp-1) var(--pad-search-icon);
+  color:var(--fg-strong);min-width:var(--w-search);transition:border-color var(--t-fast) var(--ease);
+}
+.search input::placeholder{color:var(--fg-mute)}
+.search input:hover{border-color:var(--border)}
+.search input:focus-visible{border-color:var(--accent);box-shadow:none;outline:none}
+.btn{
+  display:inline-flex;align-items:center;gap:var(--sp-2);
+  padding:var(--sp-1) var(--sp-2);
+  border:1px solid var(--border-soft);border-radius:var(--r-1);
+  color:var(--fg);background:var(--surface-2);
+  transition:background var(--t-fast) var(--ease),border-color var(--t-fast) var(--ease),color var(--t-fast) var(--ease);
+}
+.btn:hover{background:var(--border-soft);color:var(--fg-strong)}
+.btn:active{transform:translateY(1px)}
+.btn:disabled{color:var(--fg-mute);cursor:not-allowed;transform:none;opacity:.6}
+.btn-danger{color:var(--action-destructive);border-color:var(--border)}
+.btn-danger:hover{background:var(--action-destructive);color:var(--bg);border-color:var(--action-destructive)}
+.chipbtn[aria-expanded="true"]{border-color:var(--accent);color:var(--accent)}
+.dropdown{
+  position:absolute;top:calc(100% + var(--sp-1));right:0;z-index:30;
+  background:var(--surface-2);border:1px solid var(--border);border-radius:var(--r-2);
+  min-width:var(--w-search);padding:var(--sp-1);box-shadow:var(--shadow-1);
+}
+.dropdown[hidden]{display:none}
+.opt{display:flex;width:100%;align-items:center;justify-content:space-between;gap:var(--sp-3);
+  padding:var(--sp-1) var(--sp-2);border-radius:var(--r-1);color:var(--fg);text-align:left}
+.opt:hover{background:var(--border-soft)}
+.opt[aria-checked="true"]{color:var(--accent)}
+.opt svg{width:var(--fs-sm);height:var(--fs-sm);visibility:hidden}
+.opt[aria-checked="true"] svg{visibility:visible}
+
+/* ===== stats strip ===== */
+.stats{
+  display:flex;gap:var(--sp-5);align-items:center;
+  padding:var(--sp-2) var(--sp-4);
+  border-bottom:1px solid var(--border);
+  background:var(--surface);
+  overflow-x:auto;white-space:nowrap;
+}
+.stat{display:flex;flex-direction:column;gap:var(--sp-1);min-width:var(--w-stat)}
+.stat .k{font-size:var(--fs-xs);color:var(--fg-mute)}
+.stat .v{color:var(--fg-strong);display:flex;align-items:center;gap:var(--sp-2)}
+.meter{flex:1;height:var(--sz-bar);background:var(--border-soft);border-radius:var(--r-0);overflow:hidden;min-width:var(--w-meter-min)}
+.meter i{display:block;height:100%;background:var(--accent);transition:width var(--t-med) var(--ease)}
+.meter i.hot{background:var(--status-wait)}
+.meter i.crit{background:var(--status-dead)}
+
+/* ===== filters row ===== */
+.filters{display:flex;gap:var(--sp-2);align-items:center;padding:var(--sp-2) var(--sp-4);border-bottom:1px solid var(--border);flex-wrap:wrap}
+.flabel{font-size:var(--fs-xs);color:var(--fg-mute)}
+.fchip{
+  padding:var(--sp-0) var(--sp-2);border:1px solid var(--border-soft);border-radius:var(--r-pill);
+  font-size:var(--fs-sm);color:var(--fg-mute);
+  transition:color var(--t-fast) var(--ease),border-color var(--t-fast) var(--ease),background var(--t-fast) var(--ease);
+}
+.fchip:hover{color:var(--fg);border-color:var(--border)}
+.fchip[aria-pressed="true"]{color:var(--accent);border-color:var(--accent);background:var(--surface-2)}
+.count{margin-left:auto;color:var(--fg-mute);font-size:var(--fs-sm)}
+.count b{color:var(--fg-strong)}
+.pinput{
+  background:var(--surface-2);border:1px solid var(--border-soft);
+  border-radius:var(--r-1);padding:var(--sp-0) var(--sp-2);
+  color:var(--fg-strong);width:var(--w-port);
+  transition:border-color var(--t-fast) var(--ease);
+}
+.pinput::placeholder{color:var(--fg-mute)}
+.pinput:hover{border-color:var(--border)}
+.pinput:focus-visible{border-color:var(--accent);box-shadow:none;outline:none}
+.pinput.invalid{border-color:var(--action-destructive)}
+
+/* ===== main ===== */
+.main{flex:1;display:flex;min-height:0}
+.master{flex:1;display:flex;flex-direction:column;min-width:0}
+.tblwrap{flex:1;overflow:auto;min-height:0}
+table{width:100%;border-collapse:collapse}
+thead th{
+  position:sticky;top:0;z-index:5;background:var(--surface);
+  text-align:left;font-weight:400;font-size:var(--fs-xs);color:var(--fg-mute);
+  padding:var(--sp-2);border-bottom:1px solid var(--border);white-space:nowrap;
+}
+th.sortable{cursor:pointer;user-select:none}
+th.sortable:hover{color:var(--fg)}
+th .dir{color:var(--accent);font-size:var(--fs-2xs)}
+tbody tr{cursor:pointer;border-bottom:1px solid var(--border-soft);transition:background var(--t-fast) var(--ease)}
+tbody tr:hover{background:var(--surface-2)}
+tbody tr[aria-selected="true"]{background:color-mix(in srgb,var(--accent) 10%,transparent)}
+tbody tr[aria-selected="true"] td:first-child{box-shadow:inset var(--sp-0) 0 0 var(--accent)}
+td{padding:var(--sp-1) var(--sp-2);white-space:nowrap;vertical-align:middle}
+td.pid,td.user,td.ni,td.mute{color:var(--fg-mute)}
+td.port{color:var(--fg-strong)}
+td.cpu,td.mem{color:var(--fg-strong)}
+td.cmd{color:var(--fg-strong)}
+.st{display:inline-flex;align-items:center;gap:var(--sp-1);font-size:var(--fs-xs);padding:0 var(--sp-1);border-radius:var(--r-1)}
+.st i{width:var(--sz-dot);height:var(--sz-dot);border-radius:50%;background:currentColor}
+.st.run{color:var(--status-run)}
+.st.sleep{color:var(--fg-mute)}
+.st.wait{color:var(--status-wait)}
+.st.stop{color:var(--status-stop)}
+.st.dead{color:var(--status-dead)}
+.cpubar{display:inline-block;width:var(--w-cpubar);height:var(--sz-bar);background:var(--border-soft);border-radius:var(--r-0);margin-left:var(--sp-2);vertical-align:middle;overflow:hidden}
+.cpubar i{display:block;height:100%;background:var(--accent)}
+
+/* ===== tree view ===== */
+.treeview{padding:var(--sp-3) var(--sp-4)}
+.tnode{display:flex;gap:var(--sp-2);align-items:baseline;padding:var(--sp-0) 0;cursor:pointer;border-radius:var(--r-1)}
+.tnode:hover{background:var(--surface-2)}
+.tnode[aria-selected="true"]{background:color-mix(in srgb,var(--accent) 10%,transparent)}
+.tnode .t-cmd{color:var(--fg-strong)}
+.tnode .t-meta{color:var(--fg-mute);font-size:var(--fs-sm)}
+.tnode .branch{color:var(--fg-mute);white-space:pre}
+
+/* ===== detail pane ===== */
+.detail{
+  width:var(--w-detail);flex:none;border-left:1px solid var(--border);
+  background:var(--surface);display:flex;flex-direction:column;min-height:0;
+}
+.detail[hidden]{display:none}
+.d-hdr{display:flex;align-items:center;gap:var(--sp-2);padding:var(--sp-3) var(--sp-4);border-bottom:1px solid var(--border)}
+.d-hdr h2{font-size:var(--fs-lg);color:var(--fg-strong);font-weight:700;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.d-hdr .pid{color:var(--fg-mute);font-size:var(--fs-sm)}
+.d-tabs{display:flex;gap:var(--sp-1);padding:var(--sp-2) var(--sp-3);border-bottom:1px solid var(--border);flex-wrap:wrap}
+.d-tab{padding:var(--sp-0) var(--sp-2);font-size:var(--fs-sm);color:var(--fg-mute);border-radius:var(--r-1);transition:color var(--t-fast) var(--ease),background var(--t-fast) var(--ease)}
+.d-tab:hover{color:var(--fg);background:var(--surface-2)}
+.d-tab[aria-selected="true"]{color:var(--accent);background:var(--surface-2)}
+.d-body{flex:1;overflow:auto;padding:var(--sp-3) var(--sp-4)}
+.kv{display:grid;grid-template-columns:var(--w-kv-label) 1fr;gap:var(--sp-1) var(--sp-3);font-size:var(--fs-sm)}
+.kv dt{color:var(--fg-mute)}
+.kv dd{color:var(--fg-strong);word-break:break-all;white-space:normal}
+.d-sec{font-size:var(--fs-xs);color:var(--fg-mute);margin:var(--sp-4) 0 var(--sp-2);text-transform:uppercase;letter-spacing:.08em}
+.mono-list{font-size:var(--fs-sm);color:var(--fg);white-space:pre-wrap;word-break:break-all}
+.log-line{padding:var(--sp-0) 0;font-size:var(--fs-sm);border-bottom:1px solid var(--border-soft)}
+.log-line .lt{color:var(--fg-mute)}
+.log-line.err .lv{color:var(--status-dead)}
+.log-line.warn .lv{color:var(--status-wait)}
+.empty{padding:var(--sp-6) var(--sp-4);display:flex;flex-direction:column;align-items:center;gap:var(--sp-3);color:var(--fg-mute)}
+.empty svg{width:var(--sz-icon-xl);height:var(--sz-icon-xl)}
+.empty span{font-size:var(--fs-sm)}
+.d-actions{display:flex;gap:var(--sp-2);padding:var(--sp-3) var(--sp-4);border-top:1px solid var(--border);flex-wrap:wrap}
+
+/* ===== footer ===== */
+.ftr{display:flex;align-items:center;gap:var(--sp-4);padding:var(--sp-2) var(--sp-4);border-top:1px solid var(--border);background:var(--surface);font-size:var(--fs-sm);color:var(--fg-mute);overflow-x:auto;white-space:nowrap}
+.key{display:inline-block;padding:0 var(--sp-2);margin-right:var(--sp-1);border:1px solid var(--border);border-radius:var(--r-1);color:var(--fg-strong);font-size:var(--fs-xs);background:var(--surface-2)}
+.ftr .grow{margin-left:auto;color:var(--accent)}
+
+/* ===== modal ===== */
+.overlay{position:fixed;inset:0;z-index:50;background:color-mix(in srgb,var(--bg) 60%,transparent);display:flex;align-items:center;justify-content:center;padding:var(--sp-4)}
+.overlay[hidden]{display:none}
+.modal{
+  background:var(--surface-2);border:1px solid var(--border);border-radius:var(--r-2);
+  width:min(var(--w-modal),100%);padding:var(--sp-5);box-shadow:var(--shadow-2);
+}
+.modal h3{color:var(--fg-strong);font-size:var(--fs-lg);margin-bottom:var(--sp-2);display:flex;align-items:center;gap:var(--sp-2)}
+.modal h3 .icn svg{width:var(--sz-icon-lg);height:var(--sz-icon-lg);color:var(--action-destructive)}
+.modal p{font-size:var(--fs-sm);color:var(--fg);margin-bottom:var(--sp-4)}
+.modal p code{color:var(--fg-strong)}
+.m-actions{display:flex;gap:var(--sp-2);justify-content:flex-end;margin-top:var(--sp-4)}
+.sig-grid{display:flex;gap:var(--sp-2);flex-wrap:wrap;margin-bottom:var(--sp-2)}
+.sig{padding:var(--sp-1) var(--sp-3);border:1px solid var(--border-soft);border-radius:var(--r-1);font-size:var(--fs-sm);color:var(--fg);background:var(--surface);transition:all var(--t-fast) var(--ease)}
+.sig:hover{border-color:var(--border)}
+.sig[aria-pressed="true"]{border-color:var(--accent);color:var(--accent);background:var(--surface)}
+.sig.sig-danger[aria-pressed="true"]{border-color:var(--action-destructive);color:var(--action-destructive);background:var(--surface)}
+.field label{display:block;font-size:var(--fs-xs);color:var(--fg-mute);margin-bottom:var(--sp-1)}
+.field input{width:100%;background:var(--surface);border:1px solid var(--border-soft);border-radius:var(--r-1);padding:var(--sp-1) var(--sp-2);color:var(--fg-strong);transition:border-color var(--t-fast) var(--ease)}
+.field input:hover{border-color:var(--border)}
+.field input:focus-visible{border-color:var(--accent);box-shadow:none;outline:none}
+.field input.invalid{border-color:var(--action-destructive)}
+.err-msg{font-size:var(--fs-xs);color:var(--action-destructive);margin-top:var(--sp-1);min-height:var(--fs-lg)}
+.help-grid{display:grid;grid-template-columns:auto 1fr;gap:var(--sp-1) var(--sp-4);font-size:var(--fs-sm)}
+.help-grid .k{justify-self:end}
+.modal .list-max{max-height:50vh;overflow:auto}
+
+/* ===== toast ===== */
+.toast{position:fixed;bottom:var(--sp-7);left:50%;transform:translateX(-50%);z-index:60;display:flex;align-items:center;gap:var(--sp-2);background:var(--surface-2);border:1px solid var(--border);border-radius:var(--r-2);padding:var(--sp-2) var(--sp-4);color:var(--fg-strong);font-size:var(--fs-sm);box-shadow:var(--shadow-1);animation:toast-in var(--t-med) var(--ease)}
+.toast.ok svg{color:var(--accent)}
+.toast.err svg{color:var(--action-destructive)}
+.toast[hidden]{display:none}
+@keyframes toast-in{from{opacity:0;transform:translate(-50%,var(--sp-2))}to{opacity:1;transform:translate(-50%,0)}}
+
+/* ===== responsive: mobile is the base ===== */
+.detail{position:fixed;inset:0;z-index:40;width:auto}
+@media (min-width:900px){
+  .detail{position:relative;inset:auto;z-index:auto}
+}
+@media (min-width:600px) and (max-width:899px){
+  .detail{width:var(--w-detail-mid);max-width:var(--w-detail-mid);justify-self:end;left:auto}
+}
+@media (max-width:600px){
+  .stats .stat:nth-child(n+4){display:none}
+  .search input{min-width:var(--w-search-sm)}
+  .hidemb{display:none}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<header class="hdr">
+  <span class="brand"><b>kit</b>-proc</span>
+  <nav class="tabs" role="tablist" aria-label="视图">
+    <button class="tab" role="tab" aria-selected="true" id="tab-list" aria-controls="view-list">进程列表</button>
+    <button class="tab" role="tab" aria-selected="false" id="tab-tree" aria-controls="view-tree" tabindex="-1">进程树</button>
+  </nav>
+  <div class="hdr-actions">
+    <div class="search">
+      <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+      <input id="search" type="search" placeholder="过滤 PID / 用户 / 命令" aria-label="过滤进程">
+    </div>
+    <div style="position:relative">
+      <button class="btn chipbtn" id="user-btn" aria-expanded="false" aria-haspopup="listbox">
+        <svg viewBox="0 0 24 24"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+        <span id="user-btn-label">全部用户</span>
+      </button>
+      <div class="dropdown" id="user-dd" role="listbox" aria-label="按用户过滤" hidden></div>
+    </div>
+    <button class="btn" id="refresh-btn" aria-label="刷新进程列表">
+      <svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+      <span class="hidemb">刷新</span>
+    </button>
+    <button class="btn" id="help-btn" aria-label="帮助">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg>
+    </button>
+  </div>
+</header>
+
+<div class="stats" id="stats" aria-label="系统资源概览">
+  <div class="stat"><span class="k">CPU</span><span class="v"><span class="meter"><i id="m-cpu" style="width:0%"></i></span><span id="v-cpu">0%</span></span></div>
+  <div class="stat"><span class="k">内存</span><span class="v"><span class="meter"><i id="m-mem" style="width:0%"></i></span><span id="v-mem">0%</span></span></div>
+  <div class="stat"><span class="k">交换分区</span><span class="v"><span class="meter"><i id="m-swap" style="width:0%"></i></span><span id="v-swap">0%</span></span></div>
+  <div class="stat"><span class="k">负载均值</span><span class="v" id="v-load">0.00 0.00 0.00</span></div>
+  <div class="stat"><span class="k">运行时长</span><span class="v" id="v-uptime">0:00</span></div>
+</div>
+
+<div class="filters" id="filters">
+  <span class="flabel">状态:</span>
+  <button class="fchip" data-state="all" aria-pressed="true">全部</button>
+  <button class="fchip" data-state="run" aria-pressed="false">运行中</button>
+  <button class="fchip" data-state="sleep" aria-pressed="false">睡眠</button>
+  <button class="fchip" data-state="wait" aria-pressed="false">不可中断</button>
+  <button class="fchip" data-state="stop" aria-pressed="false">已停止</button>
+  <button class="fchip" data-state="dead" aria-pressed="false">僵尸</button>
+  <span class="flabel">端口:</span>
+  <input class="pinput" id="port-filter" type="text" inputmode="numeric" placeholder="如 5432" aria-label="按端口过滤">
+  <span class="count" id="count" aria-live="polite"></span>
+</div>
+
+<main class="main">
+  <section class="master">
+    <div id="view-list" role="tabpanel" aria-labelledby="tab-list" style="flex:1;display:flex;flex-direction:column;min-height:0">
+      <div class="tblwrap">
+        <table aria-label="进程列表">
+          <thead>
+            <tr>
+              <th class="sortable" data-sort="pid">PID <span class="dir" data-dir="pid"></span></th>
+              <th class="sortable hidemb" data-sort="user">用户 <span class="dir" data-dir="user"></span></th>
+              <th class="sortable" data-sort="state">状态 <span class="dir" data-dir="state"></span></th>
+              <th class="sortable hidemb" data-sort="ni">NI <span class="dir" data-dir="ni"></span></th>
+              <th class="sortable" data-sort="cpu">CPU <span class="dir" data-dir="cpu"></span></th>
+              <th class="sortable" data-sort="mem">内存 <span class="dir" data-dir="mem"></span></th>
+              <th class="sortable" data-sort="port">端口 <span class="dir" data-dir="port"></span></th>
+              <th class="sortable hidemb" data-sort="res">RES <span class="dir" data-dir="res"></span></th>
+              <th class="sortable hidemb" data-sort="time">TIME+ <span class="dir" data-dir="time"></span></th>
+              <th class="sortable" data-sort="cmd">命令 <span class="dir" data-dir="cmd"></span></th>
+            </tr>
+          </thead>
+          <tbody id="proc-body"></tbody>
+        </table>
+        <div class="empty" id="empty" hidden>
+          <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          <span>没有匹配的进程</span>
+          <button class="btn" id="clear-filter">清除过滤条件</button>
+        </div>
+      </div>
+    </div>
+    <div id="view-tree" role="tabpanel" aria-labelledby="tab-tree" hidden style="flex:1;overflow:auto">
+      <div class="treeview" id="tree"></div>
+    </div>
+  </section>
+
+  <aside class="detail" id="detail" hidden aria-label="进程详情">
+    <div class="d-hdr">
+      <h2 id="d-cmd">-</h2>
+      <span class="pid" id="d-pid"></span>
+      <button class="btn" id="d-close" aria-label="关闭详情">
+        <svg viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+      </button>
+    </div>
+    <div class="d-tabs">
+      <button class="d-tab" aria-selected="true" data-dtab="overview">概览</button>
+      <button class="d-tab" aria-selected="false" data-dtab="threads">线程</button>
+      <button class="d-tab" aria-selected="false" data-dtab="fds">文件描述符</button>
+      <button class="d-tab" aria-selected="false" data-dtab="net">网络</button>
+      <button class="d-tab" aria-selected="false" data-dtab="log">日志</button>
+    </div>
+    <div class="d-body" id="d-body"></div>
+    <div class="d-actions">
+      <button class="btn" id="d-stop">暂停 (SIGSTOP)</button>
+      <button class="btn" id="d-cont">恢复 (SIGCONT)</button>
+      <button class="btn" id="d-renice">调整优先级</button>
+      <button class="btn btn-danger" id="d-kill">终止</button>
+    </div>
+  </aside>
+</main>
+
+<footer class="ftr">
+  <span><span class="key">↑↓</span>选择</span>
+  <span><span class="key">Enter</span>详情</span>
+  <span><span class="key">Space</span>标记</span>
+  <span class="hidemb"><span class="key">K</span>终止</span>
+  <span class="hidemb"><span class="key">N</span>优先级</span>
+  <span class="hidemb"><span class="key">/</span>搜索</span>
+  <span class="hidemb"><span class="key">?</span>帮助</span>
+  <span class="grow" id="ftr-status">0 进程</span>
+</footer>
+
+<!-- kill modal -->
+<div class="overlay" id="kill-modal" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="kill-title">
+    <h3 id="kill-title"><span class="icn"><svg viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg></span>终止进程</h3>
+    <p id="kill-desc"></p>
+    <div class="field">
+      <label>选择信号</label>
+      <div class="sig-grid" id="sig-grid">
+        <button class="sig" data-sig="SIGTERM" aria-pressed="true">SIGTERM (15) 优雅退出</button>
+        <button class="sig sig-danger" data-sig="SIGKILL" aria-pressed="false">SIGKILL (9) 强制</button>
+        <button class="sig" data-sig="SIGHUP" aria-pressed="false">SIGHUP (1) 重载</button>
+      </div>
+    </div>
+    <div class="m-actions">
+      <button class="btn" id="kill-cancel">取消</button>
+      <button class="btn btn-danger" id="kill-confirm">确认发送信号</button>
+    </div>
+  </div>
+</div>
+
+<!-- renice modal -->
+<div class="overlay" id="renice-modal" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="renice-title">
+    <h3 id="renice-title">调整优先级</h3>
+    <p id="renice-desc"></p>
+    <div class="field">
+      <label for="renice-input">Nice 值 (-20 最高优先级, 19 最低)</label>
+      <input id="renice-input" type="text" inputmode="numeric" value="0" aria-describedby="renice-err">
+      <div class="err-msg" id="renice-err" role="alert"></div>
+    </div>
+    <div class="m-actions">
+      <button class="btn" id="renice-cancel">取消</button>
+      <button class="btn" id="renice-confirm">确认调整</button>
+    </div>
+  </div>
+</div>
+
+<!-- help modal -->
+<div class="overlay" id="help-modal" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="help-title">
+    <h3 id="help-title">键盘操作</h3>
+    <div class="list-max">
+      <div class="help-grid">
+        <span class="key">↑ / ↓</span><span>移动选中进程</span>
+        <span class="key">Enter</span><span>打开 / 关闭详情面板</span>
+        <span class="key">Space</span><span>标记进程(批量操作目标)</span>
+        <span class="key">K</span><span>终止选中进程</span>
+        <span class="key">P</span><span>暂停选中进程 (SIGSTOP)</span>
+        <span class="key">R</span><span>恢复选中进程 (SIGCONT)</span>
+        <span class="key">N</span><span>调整优先级 (renice)</span>
+        <span class="key">/</span><span>聚焦搜索框</span>
+        <span class="key">1 / 2</span><span>切换列表 / 树视图</span>
+        <span class="key">Esc</span><span>关闭弹窗 / 清除搜索</span>
+        <span class="key">?</span><span>显示本帮助</span>
+      </div>
+    </div>
+    <div class="m-actions">
+      <button class="btn" id="help-close">关闭</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script>
+"use strict";
+/* seeded PRNG: identical data on every load so snapshots stay stable */
+let seed=20261206;
+function rnd(){seed=(seed*1103515245+12345)%2147483648;return seed/2147483648}
+/* ===== data ===== */
+/* real parent pids so the tree view reflects actual ancestry */
+const PPID={455:401,461:455,470:455,601:401,615:601,622:601,701:401,715:701,720:701,733:915,741:401,915:901,1002:915,1044:1049};
+/* listening ports, null = no socket */
+const PORT={512:80,513:80,520:5432,521:5432,522:5432,530:6379,541:3306,601:3000,615:5173,622:8100,802:53,901:22,1044:18080};
+const STATE_LABEL={run:"R",sleep:"S",wait:"D",stop:"T",dead:"Z"};
+const STATE_TXT={run:"运行",sleep:"睡眠",wait:"不可中断",stop:"已停止",dead:"僵尸"};
+const BASE=[
+  [1,"root","run",-20,0.0,0.1,15200,"/sbin/launchd",65432],
+  [88,"root","sleep",0,0.0,0.2,24300,"/usr/libexec/logd",9821],
+  [141,"root","sleep",0,0.1,0.3,38100,"/usr/libexec/configd",21340],
+  [203,"explore","sleep",0,0.0,0.4,51200,"/usr/sbin/cfprefsd",1876],
+  [268,"root","sleep",-10,0.0,0.2,28700,"/usr/libexec/SecurityAgent",4210],
+  [312,"root","sleep",0,0.2,0.5,68400,"/usr/libexec/opendirectoryd",54320],
+  [401,"explore","run",0,1.8,1.2,158000,"/Applications/iTerm.app/Contents/MacOS/iTerm2",945300],
+  [455,"explore","sleep",0,0.3,2.1,271000,"/Applications/Chrome.app/Contents/MacOS/Chrome",1204830],
+  [461,"explore","sleep",0,0.9,1.8,232000,"/Applications/Chrome.app Helper (Renderer)",890210],
+  [470,"explore","sleep",0,0.4,1.1,148000,"/Applications/Chrome.app Helper (GPU)",320400],
+  [512,"www-data","sleep",0,0.6,0.8,104000,"nginx: worker process",453200],
+  [513,"www-data","sleep",0,0.5,0.8,101000,"nginx: worker process",441800],
+  [520,"postgres","sleep",0,0.7,3.2,412000,"postgres: checkpointer",1204500],
+  [521,"postgres","sleep",0,0.2,2.9,376000,"postgres: background writer",986200],
+  [522,"postgres","run",0,2.4,3.0,389000,"postgres: walwriter",1102300],
+  [530,"redis","sleep",0,1.1,1.5,196000,"redis-server *:6379",2041800],
+  [541,"mysql","sleep",0,0.9,4.8,618000,"mysqld --defaults-file=/etc/my.cnf",1820400],
+  [601,"explore","run",5,12.6,2.4,310000,"/usr/local/bin/node dev-server.js",452100],
+  [615,"explore","run",10,8.3,1.9,246000,"vite build --watch",384500],
+  [622,"explore","sleep",0,0.8,1.4,182000,"/usr/local/bin/python3 worker.py",921400],
+  [630,"explore","wait",0,3.1,0.6,82000,"mds_stores",145200],
+  [644,"root","sleep",0,0.1,0.3,44200,"/usr/libexec/diskarbitrationd",28410],
+  [701,"explore","run",0,4.2,3.8,492000,"/Applications/Cursor.app/Contents/MacOS/Cursor",1892300],
+  [715,"explore","sleep",0,1.2,2.2,284000,"Cursor Helper (PluginHost)",640200],
+  [720,"explore","sleep",0,2.1,3.1,402000,"Cursor Helper (Renderer)",1240800],
+  [733,"explore","dead",0,0.0,0.0,0,"go build -o kit-proc ./cmd/kit-proc",15230],
+  [741,"explore","stop",19,0.0,0.5,68000,"tail -f /var/log/system.log",8210],
+  [802,"systemd+","sleep",0,0.2,0.4,52100,"/lib/systemd/systemd-resolved",38240],
+  [810,"systemd+","sleep",0,0.1,0.3,41200,"/lib/systemd/systemd-timesyncd",19280],
+  [901,"root","sleep",-5,0.4,0.9,118000,"/usr/sbin/sshd -D",421300],
+  [915,"explore","sleep",0,0.1,0.2,30100,"sshd: explore@pts/2",12480],
+  [1002,"explore","run",0,6.8,1.7,221000,"/usr/local/bin/go run ./main.go",782400],
+  [1044,"explore","sleep",0,0.5,1.0,132000,"docker-proxy -container-id a91f",231400],
+  [1049,"root","run",0,1.9,1.3,168000,"docker-containerd --config /etc/containerd",640200],
+  [1101,"root","dead",0,0.0,0.0,0,"cron",320],
+  [1108,"root","sleep",0,0.0,0.1,18400,"/usr/sbin/cron -f",4210],
+];
+let procs=BASE.map((r,i)=>({
+  pid:r[0],user:r[1],state:r[2],ni:r[3],cpu:r[4]+rnd()*2,mem:r[5],
+  res:r[6],cmd:r[7],time:r[8],marked:false,
+  threads:2+Math.floor(rnd()*24),
+  port:PORT[r[0]]||null,
+  ppid:r[0]===1?0:(PPID[r[0]]||1),
+  start:"12-06 09:"+String(10+i).padStart(2,"0"),
+}));
+
+/* ===== state ===== */
+let selPid=null, sortKey="cpu", sortDir=-1, filterQ="", filterUser="all", filterState="all", filterPort="";
+let marked=new Set(), killTargets=[], killSig="SIGTERM", view="list", lastSel=null;
+const $=id=>document.getElementById(id);
+const fmtTime=s=>{const h=Math.floor(s/3600),m=Math.floor(s%3600/60);return h+":"+String(m).padStart(2,"0")};
+const fmtRes=b=>b>=1048576?(b/1048576).toFixed(1)+"G":(b/1024).toFixed(1)+"M";
+
+/* ===== toast ===== */
+let toastT=null;
+function toast(msg,ok=true){
+  const t=$("toast");
+  t.className="toast "+(ok?"ok":"err");
+  t.innerHTML=(ok
+    ?'<svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>'
+    :'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg>')
+    +"<span></span>";
+  t.querySelector("span").textContent=msg;
+  t.hidden=false;
+  clearTimeout(toastT);
+  toastT=setTimeout(()=>{t.hidden=true},2600);
+}
+
+/* ===== render ===== */
+function sortedFiltered(){
+  const q=filterQ.toLowerCase();
+  const pq=filterPort.trim();
+  return procs.filter(p=>{
+    if(filterUser!=="all"&&p.user!==filterUser)return false;
+    if(filterState!=="all"&&p.state!==filterState)return false;
+    if(q&&!(String(p.pid).includes(q)||p.user.includes(q)||p.cmd.toLowerCase().includes(q)||(p.port!=null&&String(p.port).includes(q))))return false;
+    if(pq&&!(p.port!=null&&String(p.port).includes(pq)))return false;
+    return true;
+  }).sort((a,b)=>{
+    const va=a[sortKey],vb=b[sortKey];
+    if(va==null)return 1;
+    if(vb==null)return -1;
+    if(typeof va==="string")return va.localeCompare(vb)*-sortDir;
+    return (va-vb)*-sortDir*-1;
+  });
+}
+function stateBadge(st){
+  return '<span class="st '+st+'"><i></i>'+STATE_TXT[st]+" "+STATE_LABEL[st]+"</span>";
+}
+function renderList(){
+  const rows=sortedFiltered();
+  const tb=$("proc-body");
+  const focused=tb.contains(document.activeElement)&&document.activeElement.dataset.pid?document.activeElement.dataset.pid:null;
+  tb.innerHTML=rows.map(p=>'<tr data-pid="'+p.pid+'" tabindex="0" aria-selected="'+(p.pid===selPid)+'">'+
+    '<td class="pid">'+p.pid+'</td>'+
+    '<td class="user hidemb">'+p.user+'</td>'+
+    '<td>'+stateBadge(p.state)+'</td>'+
+    '<td class="ni hidemb">'+p.ni+'</td>'+
+    '<td class="cpu">'+p.cpu.toFixed(1)+'<span class="cpubar"><i class="'+(p.cpu>70?"crit":p.cpu>40?"hot":"")+'" style="width:'+Math.min(100,p.cpu)+'%"></i></span></td>'+
+    '<td class="mem">'+p.mem.toFixed(1)+'%</td>'+
+    '<td class="'+(p.port!=null?'port':'mute')+'">'+(p.port!=null?':'+p.port:'-')+'</td>'+
+    '<td class="mute hidemb">'+fmtRes(p.res)+'</td>'+
+    '<td class="mute hidemb">'+fmtTime(p.time)+'</td>'+
+    '<td class="cmd">'+p.cmd+(p.marked?' <span style="color:var(--accent)">[已标记]</span>':"")+'</td>'+
+  '</tr>').join("");
+  if(focused){const fr=tb.querySelector('tr[data-pid="'+focused+'"]');if(fr)fr.focus()}
+  const n=rows.length,run=rows.filter(p=>p.state==="run").length;
+  $("count").innerHTML="共 <b>"+n+"</b> 进程, <b>"+run+"</b> 运行中"+(marked.size?", <b>"+marked.size+"</b> 已标记":"");
+  const sortName={pid:"PID",user:"用户",state:"状态",ni:"NI",cpu:"CPU",mem:"内存",port:"端口",res:"RES",time:"TIME",cmd:"命令"}[sortKey];
+  $("ftr-status").textContent=n+" 进程 · 排序: "+sortName;
+  $("empty").hidden=n>0;
+}
+function buildTree(){
+  const all=[...procs].sort((a,b)=>a.pid-b.pid);
+  const byId={};all.forEach(p=>byId[p.pid]=p);
+  const kids={};const roots=[];
+  for(const p of all){
+    const parent=byId[p.ppid];
+    if(!parent)roots.push(p);else{(kids[parent.pid]=kids[parent.pid]||[]).push(p);}
+  }
+  let html="";const seen=new Set();
+  function walk(p,prefix){
+    if(seen.has(p.pid))return;seen.add(p.pid);
+    html+='<div class="tnode" data-pid="'+p.pid+'" tabindex="0" aria-selected="'+(p.pid===selPid)+'">'+
+      '<span class="branch">'+prefix+'</span><span class="t-cmd">'+p.cmd+'</span>'+
+      '<span class="t-meta">'+p.pid+' · '+p.user+(p.port!=null?' · :'+p.port:'')+' · '+p.cpu.toFixed(1)+'% cpu · '+STATE_TXT[p.state]+'</span></div>';
+    const cs=kids[p.pid]||[];
+    cs.forEach((c,i)=>walk(c,prefix+(i<cs.length-1?"├─ ":"└─ ")));
+  }
+  roots.forEach(r=>walk(r,""));
+  $("tree").innerHTML=html||'<div class="empty"><span>没有匹配的进程</span></div>';
+}
+function render(){
+  document.getElementById("view-list").hidden=view!=="list";
+  document.getElementById("view-tree").hidden=view!=="tree";
+  document.querySelectorAll(".dir").forEach(el=>el.textContent="");
+  const d=document.querySelector('.dir[data-dir="'+sortKey+'"]');
+  if(d)d.textContent=sortDir<0?"▼":"▲";
+  if(view==="tree")buildTree();else renderList();
+  $("detail").hidden=!selPid||!procs.find(x=>x.pid===selPid);
+  if(selPid)renderDetail();
+}
+
+/* ===== detail ===== */
+let dtab="overview";
+function renderDetail(){
+  const p=procs.find(x=>x.pid===selPid);
+  if(!p){$("detail").hidden=true;return}
+  $("detail").hidden=false;
+
+  $("d-cmd").textContent=p.cmd.split(" ")[0].split("/").pop();
+  $("d-pid").textContent="PID "+p.pid+" · "+p.user;
+  $("d-stop").disabled=p.state==="stop"||p.state==="dead";
+  $("d-cont").disabled=p.state!=="stop";
+  $("d-kill").disabled=p.state==="dead";
+  const b=$("d-body");
+  if(dtab==="overview"){
+    b.innerHTML='<div class="d-sec">基本信息</div><dl class="kv">'+
+      '<dt>PID</dt><dd>'+p.pid+'</dd>'+
+      '<dt>用户</dt><dd>'+p.user+'</dd>'+
+      '<dt>状态</dt><dd>'+stateBadge(p.state)+'</dd>'+
+      '<dt>启动时间</dt><dd>'+p.start+'</dd>'+
+      '<dt>Nice</dt><dd>'+p.ni+'</dd>'+
+      '<dt>CPU</dt><dd>'+p.cpu.toFixed(1)+'%</dd>'+
+      '<dt>内存</dt><dd>'+p.mem.toFixed(1)+'% ('+fmtRes(p.res)+')</dd>'+
+      '<dt>CPU 时间</dt><dd>'+fmtTime(p.time)+'</dd>'+
+      '<dt>线程数</dt><dd>'+p.threads+'</dd>'+
+      '<dt>监听端口</dt><dd>'+(p.port!=null?':'+p.port:'无')+'</dd>'+
+      '</dl><div class="d-sec">完整命令</div><div class="mono-list">'+p.cmd+'</div>';
+    return;
+  }
+  if(dtab==="threads"){
+    let h='<div class="d-sec">线程 ('+p.threads+')</div><div class="mono-list">';
+    const n=Math.min(p.threads,12);
+    for(let i=0;i<n;i++)h+="TID "+(p.pid*100+i)+"  cpu "+(rnd()*p.cpu).toFixed(1)+"%  "+(rnd()>.8?"running":"waiting")+"\n";
+    if(p.threads>n)h+="... 其余 "+(p.threads-n)+" 个线程已折叠\n";
+    b.innerHTML=h+"</div>";return;
+  }
+  if(dtab==="fds"){
+    b.innerHTML='<div class="d-sec">文件描述符</div><div class="mono-list">'+
+      "0  pipe  → [pty]\n1  pipe  → [pty]\n2  pipe  → [pty]\n"+
+      "3  sock  → 127.0.0.1:"+String(30000+p.pid%5000)+"\n"+
+      "4  file  → /var/log/"+p.cmd.split(" ")[0].split("/").pop()+".log\n"+
+      "5  file  → /tmp/"+p.pid+".sock</div>";return;
+  }
+  if(dtab==="net"){
+    b.innerHTML='<div class="d-sec">网络连接</div><div class="mono-list">'+
+      "tcp  0.0.0.0:"+String(8000+p.pid%2000)+"   LISTEN\n"+
+      "tcp  127.0.0.1:"+String(40000+p.pid%9000)+" ↔ 10.0.0.3:5432  ESTABLISHED\n"+
+      "udp  0.0.0.0:68        -</div>";return;
+  }
+  if(dtab==="log"){
+    const levels=["info","info","warn","err"];
+    let h='<div class="d-sec">最近日志</div>';
+    for(let i=6;i>=0;i--){
+      const lv=levels[Math.floor(rnd()*levels.length)];
+      const msg={info:"request handled in "+(2+rnd()*40).toFixed(0)+"ms",warn:"retry attempt, upstream slow",err:"connection refused, backing off"}[lv];
+      h+='<div class="log-line '+lv+'"><span class="lt">09:'+String(40+i).padStart(2,"0")+':'+String((i*7)%60).padStart(2,"0")+'</span> <span class="lv">['+lv.toUpperCase()+']</span> '+msg+"</div>";
+    }
+    b.innerHTML=h;return;
+  }
+}
+
+/* ===== signals ===== */
+function applySignal(pids,sig){
+  for(const pid of pids){
+    const p=procs.find(x=>x.pid===pid);
+    if(!p)continue;
+    if(sig==="SIGKILL"||sig==="SIGTERM"){p.state="dead";p.cpu=0;}
+    else if(sig==="SIGSTOP")p.state="stop";
+    else if(sig==="SIGCONT"&&p.state==="stop")p.state="sleep";
+  }
+}
+function confirmKill(pids){
+  if(!pids.length){toast("请先选择要终止的进程",false);return}
+  killTargets=pids;killSig="SIGTERM";
+  const p=procs.find(x=>x.pid===pids[0]);
+  $("kill-desc").innerHTML="即将向 <code>"+(pids.length>1?pids.length+" 个进程":(p?p.cmd.split(" ")[0].split("/").pop()+" (PID "+p.pid+")":"PID "+pids[0]))+"</code> 发送信号,强制 (SIGKILL) 后进程无法清理资源。";
+  document.querySelectorAll("#sig-grid .sig").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.sig===killSig)));
+  openModal("kill-modal");
+}
+function openRenice(pids){
+  if(!pids.length){toast("请先选择要调整的进程",false);return}
+  const p=procs.find(x=>x.pid===pids[0]);
+  $("renice-desc").innerHTML="目标: <code>"+(p?p.cmd.split(" ")[0].split("/").pop()+" (PID "+p.pid+")":"PID "+pids[0])+"</code>,当前 Nice 值 "+(p?p.ni:0)+"。";
+  $("renice-input").value=p?p.ni:0;
+  $("renice-input").classList.remove("invalid");
+  $("renice-err").textContent="";
+  $("renice-input").dataset.pid=String(pids[0]);
+  openModal("renice-modal");
+}
+
+/* ===== modal helpers ===== */
+let lastFocus=null;
+function openModal(id){
+  lastFocus=document.activeElement;
+  $(id).hidden=false;
+  const f=$(id).querySelector("button,input");
+  if(f)f.focus();
+}
+function closeModal(id){
+  $(id).hidden=true;
+  if(lastFocus)lastFocus.focus();
+}
+document.querySelectorAll(".overlay").forEach(o=>{
+  o.addEventListener("click",e=>{if(e.target===o)o.hidden=true});
+});
+/* focus trap: keep Tab cycling inside the topmost open modal */
+document.addEventListener("keydown",e=>{
+  if(e.key!=="Tab")return;
+  const open=[...document.querySelectorAll(".overlay")].find(o=>!o.hidden);
+  if(!open)return;
+  const f=[...open.querySelectorAll("button,input")].filter(el=>!el.disabled);
+  if(!f.length)return;
+  const first=f[0],last=f[f.length-1];
+  if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus()}
+  else if(!e.shiftKey&&(document.activeElement===last||!open.contains(document.activeElement))){e.preventDefault();first.focus()}
+});
+
+/* ===== user dropdown ===== */
+function buildUserDD(){
+  const users=["all",...new Set(procs.map(p=>p.user))];
+  $("user-dd").innerHTML=users.map(u=>'<button class="opt" role="option" data-user="'+u+'" aria-checked="'+(filterUser===u)+'">'+
+    '<span>'+(u==="all"?"全部用户":u)+'</span>'+
+    '<svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg></button>').join("");
+}
+$("user-btn").addEventListener("click",()=>{
+  const dd=$("user-dd");
+  buildUserDD();
+  dd.hidden=!dd.hidden;
+  $("user-btn").setAttribute("aria-expanded",String(!dd.hidden));
+});
+$("user-dd").addEventListener("click",e=>{
+  const b=e.target.closest(".opt");if(!b)return;
+  filterUser=b.dataset.user;
+  $("user-btn-label").textContent=filterUser==="all"?"全部用户":filterUser;
+  $("user-dd").hidden=true;$("user-btn").setAttribute("aria-expanded","false");
+  render();
+});
+document.addEventListener("click",e=>{
+  if(!e.target.closest("#user-dd")&&!e.target.closest("#user-btn")){
+    $("user-dd").hidden=true;$("user-btn").setAttribute("aria-expanded","false");
+  }
+});
+
+/* ===== events ===== */
+document.querySelectorAll(".tab").forEach(t=>t.addEventListener("click",()=>{
+  document.querySelectorAll(".tab").forEach(x=>{x.setAttribute("aria-selected","false");x.tabIndex=-1});
+  t.setAttribute("aria-selected","true");t.tabIndex=0;
+  view=t.id==="tab-tree"?"tree":"list";
+  render();
+}));
+document.querySelectorAll("th.sortable").forEach(th=>th.addEventListener("click",()=>{
+  const k=th.dataset.sort;
+  if(sortKey===k)sortDir=-sortDir;else{sortKey=k;sortDir=(k==="cpu"||k==="mem"||k==="res"||k==="time")?-1:1}
+  render();
+}));
+document.querySelectorAll(".fchip").forEach(c=>c.addEventListener("click",()=>{
+  document.querySelectorAll(".fchip").forEach(x=>x.setAttribute("aria-pressed","false"));
+  c.setAttribute("aria-pressed","true");
+  filterState=c.dataset.state;render();
+}));
+$("search").addEventListener("input",e=>{filterQ=e.target.value.trim();render()});
+$("port-filter").addEventListener("input",e=>{
+  const v=e.target.value.trim();
+  e.target.classList.toggle("invalid",v!==""&&!/^\d*$/.test(v));
+  filterPort=/^\d*$/.test(v)?v:"";
+  render();
+});
+$("clear-filter").addEventListener("click",()=>{
+  filterQ="";$("search").value="";filterUser="all";filterState="all";filterPort="";
+  $("port-filter").value="";$("port-filter").classList.remove("invalid");
+  $("user-btn-label").textContent="全部用户";
+  document.querySelectorAll(".fchip").forEach(x=>x.setAttribute("aria-pressed",String(x.dataset.state==="all")));
+  render();
+});
+$("refresh-btn").addEventListener("click",()=>{tick();toast("已刷新进程数据")});
+$("help-btn").addEventListener("click",()=>openModal("help-modal"));
+$("help-close").addEventListener("click",()=>closeModal("help-modal"));
+
+$("proc-body").addEventListener("click",e=>{
+  const tr=e.target.closest("tr");if(!tr)return;
+  selPid=Number(tr.dataset.pid);lastSel=selPid;render();
+});
+$("tree").addEventListener("click",e=>{
+  const n=e.target.closest(".tnode");if(!n)return;
+  selPid=Number(n.dataset.pid);lastSel=selPid;dtab="overview";render();
+});
+$("d-close").addEventListener("click",()=>{selPid=null;render()});
+
+document.querySelectorAll(".d-tab").forEach(t=>t.addEventListener("click",()=>{
+  document.querySelectorAll(".d-tab").forEach(x=>x.setAttribute("aria-selected","false"));
+  t.setAttribute("aria-selected","true");dtab=t.dataset.dtab;renderDetail();
+}));
+$("d-kill").addEventListener("click",()=>confirmKill([selPid]));
+$("d-stop").addEventListener("click",()=>{if(selPid){applySignal([selPid],"SIGSTOP");render();toast("已暂停 PID "+selPid)}});
+$("d-cont").addEventListener("click",()=>{if(selPid){applySignal([selPid],"SIGCONT");render();toast("已恢复 PID "+selPid)}});
+$("d-renice").addEventListener("click",()=>openRenice([selPid]));
+
+document.querySelectorAll("#sig-grid .sig").forEach(b=>b.addEventListener("click",()=>{
+  document.querySelectorAll("#sig-grid .sig").forEach(x=>x.setAttribute("aria-pressed","false"));
+  b.setAttribute("aria-pressed","true");killSig=b.dataset.sig;
+}));
+$("kill-cancel").addEventListener("click",()=>closeModal("kill-modal"));
+$("kill-confirm").addEventListener("click",()=>{
+  applySignal(killTargets,killSig);
+  closeModal("kill-modal");
+  toast("信号 "+killSig+" 已发送至 "+killTargets.length+" 个进程",true);
+  if(killSig==="SIGKILL"||killSig==="SIGTERM"){marked.clear();selPid=null}
+  render();
+});
+$("renice-cancel").addEventListener("click",()=>closeModal("renice-modal"));
+$("renice-confirm").addEventListener("click",()=>{
+  const inp=$("renice-input");
+  const v=Number(inp.value);
+  if(inp.value.trim()===""||!Number.isInteger(v)||v<-20||v>19){
+    inp.classList.add("invalid");
+    $("renice-err").textContent="Nice 值必须是 -20 到 19 之间的整数";
+    return;
+  }
+  const p=procs.find(x=>x.pid===Number(inp.dataset.pid));
+  if(p){p.ni=v;toast("PID "+p.pid+" 的 Nice 值已调整为 "+v)}
+  inp.classList.remove("invalid");
+  closeModal("renice-modal");render();
+});
+$("renice-input").addEventListener("input",()=>{$("renice-input").classList.remove("invalid");$("renice-err").textContent=""});
+
+/* keyboard */
+document.addEventListener("keydown",e=>{
+  if(e.key==="Escape"){
+    const open=[...document.querySelectorAll(".overlay")].find(o=>!o.hidden);
+    if(open){open.hidden=true;return}
+    if(document.activeElement===$("search")){$("search").value="";filterQ="";render();$("search").blur();return}
+    if(!$("user-dd").hidden){$("user-dd").hidden=true;$("user-btn").setAttribute("aria-expanded","false");return}
+    if(!$("detail").hidden){selPid=null;render();return}
+    return;
+  }
+  if(e.target.tagName==="INPUT")return;
+  if(e.key==="/"){e.preventDefault();$("search").focus();return}
+  if(e.key==="?"){openModal("help-modal");return}
+  if(e.key==="1"){document.getElementById("tab-list").click();return}
+  if(e.key==="2"){document.getElementById("tab-tree").click();return}
+  if(view!=="list"){
+    /* signal shortcuts also work in tree view, on the selected node */
+    const targets=marked.size?[...marked]:selPid?[selPid]:[];
+    if(e.key==="k"||e.key==="K"){confirmKill(targets);return}
+    if(e.key==="p"||e.key==="P"){if(targets.length){applySignal(targets,"SIGSTOP");render();toast("已暂停 "+targets.length+" 个进程")}return}
+    if(e.key==="r"||e.key==="R"){if(targets.length){applySignal(targets,"SIGCONT");render();toast("已恢复 "+targets.length+" 个进程")}return}
+    if(e.key==="n"||e.key==="N"){openRenice(targets);return}
+    return;
+  }
+  const rows=sortedFiltered();
+  const idx=rows.findIndex(p=>p.pid===selPid);
+  if(e.key==="ArrowDown"||e.key==="ArrowUp"){
+    e.preventDefault();
+    const n=e.key==="ArrowDown"?Math.min(rows.length-1,idx+1):Math.max(0,idx-1);
+    selPid=rows[Math.max(0,n)].pid;lastSel=selPid;render();
+    const tr=document.querySelector('tr[data-pid="'+selPid+'"]');
+    if(tr)tr.focus();
+    return;
+  }
+  if(e.key==="Enter"&&idx>=0){
+    if(selPid===rows[idx].pid){selPid=null}else{selPid=rows[idx].pid;dtab="overview"}
+    render();return;
+  }
+  if(e.key==="Enter"&&idx<0&&lastSel&&rows.some(p=>p.pid===lastSel)){
+    /* reopen the last selection without re-navigating */
+    selPid=lastSel;dtab="overview";render();return;
+  }
+  if(e.key===" "&&idx>=0){
+    e.preventDefault();
+    const p=rows[idx];p.marked=!p.marked;
+    if(p.marked)marked.add(p.pid);else marked.delete(p.pid);
+    render();return;
+  }
+  const targets=marked.size?[...marked]:selPid?[selPid]:[];
+  if(e.key==="k"||e.key==="K"){confirmKill(targets);return}
+  if(e.key==="p"||e.key==="P"){if(targets.length){applySignal(targets,"SIGSTOP");render();toast("已暂停 "+targets.length+" 个进程")}return}
+  if(e.key==="r"||e.key==="R"){if(targets.length){applySignal(targets,"SIGCONT");render();toast("已恢复 "+targets.length+" 个进程")}return}
+  if(e.key==="n"||e.key==="N"){openRenice(targets);return}
+});
+
+/* ===== live tick ===== */
+function tick(){
+  let cpuSum=0,memSum=0;
+  for(const p of procs){
+    if(p.state==="run")p.cpu=Math.max(0.1,Math.min(99,p.cpu+(rnd()-.45)*3));
+    else if(p.state!=="dead"&&p.state!=="stop")p.cpu=Math.max(0,Math.min(60,p.cpu+(rnd()-.5)*1.2));
+    else p.cpu=0;
+    cpuSum+=p.cpu;memSum+=p.mem;
+  }
+  const cpuPct=Math.min(99,cpuSum/4),memPct=Math.min(99,memSum);
+  const set=(m,v,val)=>{
+    $(m).style.width=val.toFixed(0)+"%";
+    $(m).className=val>80?"crit":val>50?"hot":"";
+    $(v).textContent=val.toFixed(1)+"%";
+  };
+  set("m-cpu","v-cpu",cpuPct);set("m-mem","v-mem",memPct);set("m-swap","v-swap",12.4);
+  $("v-load").textContent=(cpuPct/25*1.2).toFixed(2)+" "+(cpuPct/25).toFixed(2)+" "+(cpuPct/25*0.8).toFixed(2);
+  render();
+}
+setInterval(tick,2000);
+tick();
+</script>
+</body>
+</html>
