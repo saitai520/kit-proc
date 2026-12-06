@@ -374,6 +374,46 @@ func TestSortColumnAndDirectionKeys(t *testing.T) {
 	}
 }
 
+// Important-2 保真: 换排序列恢复原型默认方向 — cpu/mem/res/time 降序,
+// pid/user/state/ni/port/cmd 升序 (index.html:790); 反引号手动翻转保留。
+func TestTabSwitchAppliesPrototypeDefaultDir(t *testing.T) {
+	m := New(twoUserStub{})
+	if m.opts.SortCol != 4 || m.opts.SortAsc {
+		t.Fatalf("前置: 默认 CPU 降序, 实得 col=%d asc=%v", m.opts.SortCol, m.opts.SortAsc)
+	}
+	cases := []struct {
+		col     int
+		wantAsc bool
+	}{
+		{5, false}, // 内存 降序
+		{7, false}, // 常驻内存 降序
+		{8, false}, // CPU 时间 降序
+		{0, true},  // PID 升序
+		{1, true},  // 用户 升序
+		{2, true},  // 状态 升序
+		{3, true},  // NI 升序
+		{6, true},  // 端口 升序
+		{9, true},  // 命令 升序
+	}
+	for _, c := range cases {
+		m.opts.SortCol = (c.col + len(headers) - 1) % len(headers)
+		m = applyKey(m, tea.KeyTab) // 切换到目标列
+		if m.opts.SortCol != c.col {
+			t.Fatalf("前置: 排序列应=%d, 实得 %d", c.col, m.opts.SortCol)
+		}
+		if m.opts.SortAsc != c.wantAsc {
+			t.Errorf("切到列 %d 方向应 asc=%v, 实得 %v", c.col, c.wantAsc, m.opts.SortAsc)
+		}
+	}
+	// 手动翻转(反引号)行为保留: 不因换列默认值被覆盖
+	m.opts.SortCol = 4
+	m.opts.SortAsc = false
+	m = typeStr(m, "`")
+	if !m.opts.SortAsc {
+		t.Error("反引号手动翻转应保留")
+	}
+}
+
 func TestClearFiltersKey(t *testing.T) {
 	m := New(twoUserStub{})
 	m = typeStr(m, "/")

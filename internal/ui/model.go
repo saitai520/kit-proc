@@ -330,11 +330,13 @@ func (m Model) handleKeys(msg tea.KeyMsg) Model {
 	case "u":
 		m.dropOpen = true
 		m.dropIdx = max(0, slices.Index(m.dropOptions(), m.opts.User))
-	case "tab":
-		m.opts.SortCol = (m.opts.SortCol + 1) % len(headers)
-		m.applyFilter()
-	case "shift+tab":
-		m.opts.SortCol = (m.opts.SortCol + len(headers) - 1) % len(headers)
+	case "tab", "shift+tab":
+		d := 1
+		if msg.String() == "shift+tab" {
+			d = -1
+		}
+		m.opts.SortCol = (m.opts.SortCol + d + len(headers)) % len(headers)
+		m.opts.SortAsc = defaultDir(m.opts.SortCol) // 换列恢复原型默认方向(反引号手动翻转保留)
 		m.applyFilter()
 	case "`":
 		m.opts.SortAsc = !m.opts.SortAsc

@@ -55,6 +55,15 @@ func FilterSort(procs []proc.Process, o ViewOptions) []proc.Process {
 	return out
 }
 
+// defaultDir 原型换列默认方向(index.html:790): cpu/mem/res/time 降序, 其余升序。
+func defaultDir(col int) bool {
+	switch col {
+	case 4, 5, 7, 8: // CPU/内存/常驻内存/CPU时间
+		return false
+	}
+	return true
+}
+
 // queryMatch 主搜索子串匹配: PID/用户/命令, 外加端口集合任意端口子串
 // (":5432"/"5432" 均命中)。快照未回填退化匹配首端口(p.Port); 无端口(0)不参与。
 func queryMatch(p proc.Process, q string, ports map[int][]int) bool {
