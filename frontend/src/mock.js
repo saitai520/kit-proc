@@ -41,7 +41,7 @@ const BASE = [
 ]
 let procs = BASE.map((r, i) => ({
   pid: r[0], user: r[1], state: r[2], ni: r[3], cpu: r[4] + Math.random() * 2, mem: r[5],
-  res: r[6], cmd: r[7], time: r[8],
+  res: r[6], cmd: r[7], cpuTime: r[8],
   threads: 2 + Math.floor(Math.random() * 24),
   port: PORT[r[0]] || 0,
   ppid: r[0] === 1 ? 0 : (PPID[r[0]] || 1),
