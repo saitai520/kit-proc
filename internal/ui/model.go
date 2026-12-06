@@ -2,6 +2,8 @@
 package ui
 
 import (
+	"fmt"
+	"slices"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -12,19 +14,28 @@ import (
 // headers 十列表头, 与原型一致。
 var headers = []string{"PID", "用户", "状态", "NI", "CPU", "内存", "端口", "常驻内存", "CPU 时间", "命令"}
 
-// Model 表格主模型。本期仅光标行移动, 完整选择交互在 Task 3。
+// stateCycle 状态过滤循环顺序: 全部→运行→睡眠→不可中断→停止→僵尸→全部。
+var stateCycle = []proc.State{"", proc.StateRun, proc.StateSleep, proc.StateWait, proc.StateStop, proc.StateDead}
+
+// Model 表格主模型。
 type Model struct {
-	source proc.Source
-	procs  []proc.Process
-	cursor int
-	width  int
-	height int
+	source      proc.Source
+	procs       []proc.Process
+	filtered    []proc.Process
+	opts        ViewOptions
+	cursor      int
+	searchFocus bool
+	dropOpen    bool
+	dropIdx     int
+	width       int
+	height      int
 }
 
-// New 初始化模型并加载一次数据源。加载失败时 procs 为空, View 提示错误。
+// New 初始化模型并加载一次数据源。加载失败时 procs/filtered 为空。
 func New(source proc.Source) Model {
-	m := Model{source: source}
+	m := Model{source: source, opts: ViewOptions{SortCol: 4, SortAsc: false}} // 默认 CPU 降序
 	m.reload()
+	m.applyFilter()
 	return m
 }
 
@@ -37,6 +48,17 @@ func (m *Model) reload() {
 	m.procs = procs
 }
 
+// applyFilter 重算 filtered 并钳制光标, 任何过滤/排序变更后调用。
+func (m *Model) applyFilter() {
+	m.filtered = FilterSort(m.procs, m.opts)
+	if m.cursor >= len(m.filtered) {
+		m.cursor = len(m.filtered) - 1
+	}
+	if m.cursor < 0 {
+		m.cursor = 0
+	}
+}
+
 func (m Model) Init() tea.Cmd { return nil }
 
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -44,20 +66,151 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
 	case tea.KeyMsg:
-		switch msg.String() {
-		case "q", "ctrl+c":
+		k := msg.String()
+		if !m.dropOpen && !m.searchFocus && (k == "q" || k == "ctrl+c") {
 			return m, tea.Quit
-		case "up", "k":
-			if m.cursor > 0 {
-				m.cursor--
-			}
-		case "down", "j":
-			if m.cursor < len(m.procs)-1 {
-				m.cursor++
-			}
 		}
+		if m.dropOpen {
+			return m.handleDropKeys(msg), nil
+		}
+		if m.searchFocus {
+			return m.handleSearchKeys(msg), nil
+		}
+		return m.handleKeys(msg), nil
 	}
 	return m, nil
+}
+
+// handleKeys 常态按键。
+func (m Model) handleKeys(msg tea.KeyMsg) Model {
+	switch msg.String() {
+	case "up", "k":
+		if m.cursor > 0 {
+			m.cursor--
+		}
+	case "down", "j":
+		if m.cursor < len(m.filtered)-1 {
+			m.cursor++
+		}
+	case "/":
+		m.searchFocus = true
+	case "s":
+		idx := slices.Index(stateCycle, m.opts.State)
+		m.opts.State = stateCycle[(idx+1)%len(stateCycle)]
+		m.applyFilter()
+	case "u":
+		m.dropOpen = true
+		m.dropIdx = max(0, slices.Index(m.dropOptions(), m.opts.User))
+	case "tab":
+		m.opts.SortCol = (m.opts.SortCol + 1) % len(headers)
+		m.applyFilter()
+	case "shift+tab":
+		m.opts.SortCol = (m.opts.SortCol + len(headers) - 1) % len(headers)
+		m.applyFilter()
+	case "`":
+		m.opts.SortAsc = !m.opts.SortAsc
+		m.applyFilter()
+	case "x":
+		m.opts = ViewOptions{SortCol: m.opts.SortCol, SortAsc: m.opts.SortAsc}
+		m.applyFilter()
+	}
+	return m
+}
+
+// handleSearchKeys 搜索聚焦期间按键: 输入/退格/Esc, 其余吞掉。
+func (m Model) handleSearchKeys(msg tea.KeyMsg) Model {
+	switch msg.Type {
+	case tea.KeyRunes:
+		m.opts.Query += string(msg.Runes)
+		m.applyFilter()
+	case tea.KeyBackspace, tea.KeyDelete:
+		r := []rune(m.opts.Query)
+		if len(r) > 0 {
+			m.opts.Query = string(r[:len(r)-1])
+		}
+		m.applyFilter()
+	case tea.KeyEsc:
+		m.searchFocus = false
+	}
+	return m
+}
+
+// handleDropKeys 用户下拉打开期间按键: 上下/Enter/Esc, 其余吞掉。
+func (m Model) handleDropKeys(msg tea.KeyMsg) Model {
+	switch msg.Type {
+	case tea.KeyUp:
+		m.dropIdx = max(0, m.dropIdx-1)
+	case tea.KeyDown:
+		m.dropIdx = min(m.dropIdx+1, len(m.dropOptions())-1)
+	case tea.KeyEnter:
+		m.opts.User = m.dropOptions()[m.dropIdx]
+		if m.opts.User == allUsersLabel {
+			m.opts.User = ""
+		}
+		m.dropOpen = false
+		m.applyFilter()
+	case tea.KeyEsc:
+		m.dropOpen = false
+	}
+	return m
+}
+
+// allUsersLabel 用户下拉的"全部用户"选项哨兵。
+const allUsersLabel = "全部用户"
+
+// dropOptions 下拉选项: 全部用户 + 去重排序用户列表。
+func (m Model) dropOptions() []string {
+	users := make([]string, 0, 8)
+	seen := map[string]bool{}
+	for _, p := range m.procs {
+		if !seen[p.User] {
+			seen[p.User] = true
+			users = append(users, p.User)
+		}
+	}
+	slices.Sort(users)
+	return append([]string{allUsersLabel}, users...)
+}
+
+// searchLine 首行搜索框文本。
+func (m Model) searchLine() string {
+	if m.searchFocus {
+		return "搜索: " + m.opts.Query + "▏"
+	}
+	return "搜索: " + m.opts.Query + "  (/ 聚焦 · x 清除过滤)"
+}
+
+// footerLine 页脚状态行: N 进程 · M 运行中 · 排序: <键>。
+func (m Model) footerLine() string {
+	runs := 0
+	for _, p := range m.filtered {
+		if p.State == proc.StateRun {
+			runs++
+		}
+	}
+	dir := "↓"
+	if m.opts.SortAsc {
+		dir = "↑"
+	}
+	return fmt.Sprintf("%d 进程 · %d 运行中 · 排序: %s%s", len(m.filtered), runs, headers[m.opts.SortCol], dir)
+}
+
+// renderDropdown 用户过滤浮层(轻量自研, 不引 bubbles/list)。
+func (m Model) renderDropdown() string {
+	var b strings.Builder
+	b.WriteString("── 用户过滤 ──\n")
+	for i, o := range m.dropOptions() {
+		if i == m.dropIdx {
+			b.WriteString("▸ ")
+		} else {
+			b.WriteString("  ")
+		}
+		b.WriteString(o)
+		if i < len(m.dropOptions())-1 {
+			b.WriteString("\n")
+		}
+	}
+	return dropdownStyle.Render(b.String())
 }
 
 func (m Model) View() string {
@@ -67,15 +220,30 @@ func (m Model) View() string {
 		}
 	}
 
-	cells := make([][]string, len(m.procs))
-	for i, p := range m.procs {
+	cells := make([][]string, len(m.filtered))
+	for i, p := range m.filtered {
 		cells[i] = FormatCells(p)
 	}
-	widths := ComputeWidths(headers, cells)
-	widths = ShrinkWidths(widths, m.width)
+	hdrs := slices.Clone(headers)
+	hdrs[m.opts.SortCol] += arrow(m.opts.SortAsc)
+	widths := ShrinkWidths(ComputeWidths(hdrs, cells), m.width)
 
-	// 视窗: 高度有限时只渲染表头+可见行, 光标行保持可见
-	maxRows := m.height - 1 // 表头占一行
+	var b strings.Builder
+	b.WriteString(m.searchLine())
+	b.WriteString("\n")
+	b.WriteString(renderRow(hdrs, widths, headerStyle))
+
+	// 无匹配空态: 居中提示 + 清除键
+	if len(cells) == 0 {
+		b.WriteString("\n")
+		b.WriteString(lipgloss.PlaceHorizontal(max(m.width, 10), lipgloss.Center, "无匹配进程 · 按 x 清除全部过滤"))
+		b.WriteString("\n")
+		b.WriteString(m.footerLine())
+		return b.String()
+	}
+
+	// 视窗: 高度有限时只渲染表头+可见行(搜索行+页脚各占一行), 光标行保持可见
+	maxRows := m.height - 3
 	if maxRows < 1 {
 		maxRows = 1
 	}
@@ -86,9 +254,6 @@ func (m Model) View() string {
 		}
 		cells = cells[start : start+maxRows]
 	}
-
-	var b strings.Builder
-	b.WriteString(renderRow(headers, widths, headerStyle))
 	for i, row := range cells {
 		style := rowStyle
 		if start+i == m.cursor {
@@ -97,10 +262,25 @@ func (m Model) View() string {
 		b.WriteString("\n")
 		b.WriteString(renderRow(row, widths, style))
 	}
+	// 用户下拉浮层打开时追加在表体后
+	if m.dropOpen {
+		b.WriteString("\n")
+		b.WriteString(m.renderDropdown())
+	}
+	b.WriteString("\n")
+	b.WriteString(m.footerLine())
 	return b.String()
 }
 
-// renderRow 按列宽左对齐补空格并双空格分隔; 表头常驻 (本期不虚拟化不裁列)。
+// arrow 排序方向箭头。
+func arrow(asc bool) string {
+	if asc {
+		return "↑"
+	}
+	return "↓"
+}
+
+// renderRow 按列宽左对齐补空格并双空格分隔。
 func renderRow(cells []string, widths []int, style lipgloss.Style) string {
 	parts := make([]string, len(cells))
 	for i, c := range cells {

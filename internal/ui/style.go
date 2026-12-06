@@ -21,3 +21,6 @@ func padEnd(s string, w int) string {
 	}
 	return s + strings.Repeat(" ", pad)
 }
+
+// dropdownStyle 用户过滤浮层样式。
+var dropdownStyle = lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).Padding(0, 1)

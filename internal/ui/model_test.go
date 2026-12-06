@@ -115,7 +115,7 @@ func TestModelViewFitsTerminalHeight(t *testing.T) {
 	m = applyMsg(m, tea.WindowSizeMsg{Width: 100, Height: 10})
 	lines := strings.Split(m.View(), "\n")
 	if len(lines) != 10 {
-		t.Errorf("高度 10 时期望渲染 10 行(1 表头+9 数据), 实得 %d", len(lines))
+		t.Errorf("高度 10 时期望渲染 10 行(1 搜索+1 表头+7 数据+1 页脚), 实得 %d", len(lines))
 	}
 	// 光标移到末尾: 末行应仍在视窗内
 	m = applyKey(m, tea.KeyDown)
@@ -126,12 +126,15 @@ func TestModelViewFitsTerminalHeight(t *testing.T) {
 		t.Fatalf("光标应钳制在末行 49, 实得 %d", m.cursor)
 	}
 	lines = strings.Split(m.View(), "\n")
-	last := lines[len(lines)-1]
+	last := lines[len(lines)-2] // 末行是页脚
 	if !strings.Contains(last, "50") {
-		t.Errorf("光标在末行时视窗末行应含 PID 50, 实得 %q", last)
+		t.Errorf("光标在末行时视窗末数据行应含 PID 50, 实得 %q", last)
 	}
-	if !strings.HasPrefix(lines[0], "PID") {
-		t.Errorf("表头应常驻首行, 实得 %q", lines[0])
+	if !strings.HasPrefix(lines[1], "PID") {
+		t.Errorf("表头应常驻搜索行之后, 实得 %q", lines[1])
+	}
+	if !strings.Contains(lines[len(lines)-1], "排序:") {
+		t.Errorf("末行应是页脚状态行, 实得 %q", lines[len(lines)-1])
 	}
 }
 
@@ -143,11 +146,13 @@ func TestModelNarrowWidthKeepsAlignment(t *testing.T) {
 	if len(lines) == 0 {
 		t.Fatal("无渲染输出")
 	}
-	head := VisibleWidth(lines[0])
+	// 表格区 = 搜索行之后的表头 + 数据行 (末行页脚不参与列对齐)
+	head := VisibleWidth(lines[1])
 	if head > 60 {
 		t.Fatalf("表头宽 %d 超窗口 60", head)
 	}
-	for i, line := range lines {
+	table := lines[1 : len(lines)-1]
+	for i, line := range table {
 		w := VisibleWidth(line)
 		if w > 60 {
 			t.Errorf("第 %d 行宽 %d 超窗口 60", i, w)
@@ -174,4 +179,267 @@ func TestModelNarrowWidthTruncatesCmd(t *testing.T) {
 	if !strings.Contains(out, "…") {
 		t.Errorf("窄窗口下长命令应截断含省略号: %q", out)
 	}
+}
+
+// --- Task 2: 搜索 / 状态过滤 / 用户下拉 / 排序 / 页脚 ---
+
+type twoUserStub struct{}
+
+func (twoUserStub) List() ([]proc.Process, error) {
+	return []proc.Process{
+		{PID: 1, User: "root", State: proc.StateSleep, CPU: 0.1, Cmd: "logd"},
+		{PID: 2, User: "explore", State: proc.StateRun, CPU: 2.0, Cmd: "iTerm2"},
+		{PID: 3, User: "explore", State: proc.StateSleep, CPU: 1.0, Cmd: "Chrome"},
+		{PID: 4, User: "www-data", State: proc.StateRun, CPU: 0.5, Port: 80, Cmd: "nginx"},
+	}, nil
+}
+
+func typeStr(m Model, s string) Model {
+	next, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(s)})
+	return next.(Model)
+}
+
+func TestSlashFocusesSearchAndTypesLive(t *testing.T) {
+	m := New(twoUserStub{})
+	if m.searchFocus {
+		t.Fatal("初始不应聚焦搜索")
+	}
+	m = typeStr(m, "/")
+	if !m.searchFocus {
+		t.Fatal("/ 应聚焦搜索")
+	}
+	// 聚焦后 q 是输入不是退出
+	m = typeStr(m, "iter")
+	if m.opts.Query != "iter" {
+		t.Fatalf("聚焦后输入应进入查询, 实得 %q", m.opts.Query)
+	}
+	if len(m.filtered) != 1 || m.filtered[0].Cmd != "iTerm2" {
+		t.Fatalf("实时过滤应只剩 iTerm2, 实得 %v", m.filtered)
+	}
+	// 退格删一个字符
+	m = update(m, tea.KeyMsg{Type: tea.KeyBackspace})
+	if m.opts.Query != "ite" {
+		t.Fatalf("退格后期望 query=ite, 实得 %q", m.opts.Query)
+	}
+	if len(m.filtered) != 1 {
+		t.Fatalf("退格后仍应只剩 iTerm2, 实得 %v", m.filtered)
+	}
+	// Esc 取消聚焦
+	m = update(m, tea.KeyMsg{Type: tea.KeyEsc})
+	if m.searchFocus {
+		t.Fatal("Esc 应取消聚焦")
+	}
+	if m.opts.Query != "ite" {
+		t.Fatalf("Esc 不应清空查询, 实得 %q", m.opts.Query)
+	}
+}
+
+func TestStateFilterCyclesAllSix(t *testing.T) {
+	m := New(twoUserStub{})
+	cycle := []proc.State{"", proc.StateRun, proc.StateSleep, proc.StateWait, proc.StateStop, proc.StateDead}
+	for i, want := range cycle {
+		if i > 0 {
+			m = typeStr(m, "s")
+		}
+		if m.opts.State != want {
+			t.Fatalf("第 %d 次按 s 后状态应=%q, 实得 %q", i, want, m.opts.State)
+		}
+	}
+	// 循环包裹: 再按一次回到全部, 再按回到运行
+	m = typeStr(m, "s")
+	if m.opts.State != "" {
+		t.Fatalf("循环包裹后应回到全部, 实得 %q", m.opts.State)
+	}
+	m = typeStr(m, "s")
+	if m.opts.State != proc.StateRun {
+		t.Fatalf("循环包裹后应到 run, 实得 %q", m.opts.State)
+	}
+	// 状态过滤作用于过滤集合
+	m = New(twoUserStub{})
+	m = typeStr(m, "s") // run
+	if len(m.filtered) != 2 {
+		t.Fatalf("run 过滤应剩 2 条, 实得 %d", len(m.filtered))
+	}
+}
+
+func TestUserDropdownSelectAndAll(t *testing.T) {
+	m := New(twoUserStub{})
+	if m.dropOpen {
+		t.Fatal("初始下拉应关闭")
+	}
+	m = typeStr(m, "u")
+	if !m.dropOpen {
+		t.Fatal("u 应打开用户下拉")
+	}
+	// 选项: 全部用户 + explore + root + www-data (去重排序)
+	opts := m.dropOptions()
+	want := []string{"全部用户", "explore", "root", "www-data"}
+	if strings.Join(opts, "|") != strings.Join(want, "|") {
+		t.Fatalf("下拉选项期望 %v, 实得 %v", want, opts)
+	}
+	m = applyKey(m, tea.KeyDown)
+	m = applyKey(m, tea.KeyDown)
+	if m.dropIdx != 2 {
+		t.Fatalf("两次下移后 dropIdx 应=2, 实得 %d", m.dropIdx)
+	}
+	m = update(m, tea.KeyMsg{Type: tea.KeyEnter})
+	if m.dropOpen {
+		t.Fatal("Enter 后下拉应关闭")
+	}
+	if m.opts.User != "root" {
+		t.Fatalf("应选中 root, 实得 %q", m.opts.User)
+	}
+	if len(m.filtered) != 1 || m.filtered[0].User != "root" {
+		t.Fatalf("用户过滤应剩 1 条 root, 实得 %v", m.filtered)
+	}
+	// Esc 打开状态下关闭且不改当前过滤
+	m = typeStr(m, "u")
+	m = applyKey(m, tea.KeyDown)
+	m = update(m, tea.KeyMsg{Type: tea.KeyEsc})
+	if m.dropOpen || m.opts.User != "root" {
+		t.Fatalf("Esc 应关闭下拉且保持 root, 实得 open=%v user=%q", m.dropOpen, m.opts.User)
+	}
+	// 回到全部用户: 打开时 dropIdx 定位在当前用户(root=2), 上移两次到全部用户
+	m = typeStr(m, "u")
+	if m.dropIdx != 2 {
+		t.Fatalf("打开时 dropIdx 应定位当前用户=2, 实得 %d", m.dropIdx)
+	}
+	m = applyKey(m, tea.KeyUp)
+	m = applyKey(m, tea.KeyUp)
+	m = update(m, tea.KeyMsg{Type: tea.KeyEnter})
+	if m.opts.User != "" || len(m.filtered) != 4 {
+		t.Fatalf("选全部用户后应清过滤(4 条), 实得 user=%q n=%d", m.opts.User, len(m.filtered))
+	}
+}
+
+func TestUserDropdownSwallowsOtherKeys(t *testing.T) {
+	m := New(twoUserStub{})
+	m = applyKey(m, tea.KeyDown)
+	if m.cursor != 1 {
+		t.Fatalf("前置: 光标应=1, 实得 %d", m.cursor)
+	}
+	m = typeStr(m, "u")
+	m = typeStr(m, "q") // 下拉打开期间 q 不退出也不起作用
+	m = applyKey(m, tea.KeyDown)
+	if m.cursor != 1 {
+		t.Fatalf("下拉打开期间光标不得移动, 实得 %d", m.cursor)
+	}
+	if !m.dropOpen {
+		t.Fatal("下拉应仍打开")
+	}
+	m = update(m, tea.KeyMsg{Type: tea.KeyEsc})
+	if m.dropOpen {
+		t.Fatal("Esc 应关闭下拉")
+	}
+}
+
+func TestSortColumnAndDirectionKeys(t *testing.T) {
+	m := New(twoUserStub{})
+	if m.opts.SortCol != 4 || m.opts.SortAsc {
+		t.Fatalf("默认应 CPU 降序, 实得 col=%d asc=%v", m.opts.SortCol, m.opts.SortAsc)
+	}
+	m = applyKey(m, tea.KeyTab)
+	if m.opts.SortCol != 5 {
+		t.Fatalf("Tab 后排序列应=5, 实得 %d", m.opts.SortCol)
+	}
+	m = update(m, tea.KeyMsg{Type: tea.KeyShiftTab})
+	if m.opts.SortCol != 4 {
+		t.Fatalf("Shift+Tab 后排序列应=4, 实得 %d", m.opts.SortCol)
+	}
+	m = update(m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("`")})
+	if !m.opts.SortAsc {
+		t.Fatal("反引号应翻转为升序")
+	}
+	// 排序作用于过滤后集合: CPU 升序首行应是 logd(0.1)
+	if m.filtered[0].Cmd != "logd" {
+		t.Fatalf("CPU 升序首行应是 logd, 实得 %v", m.filtered[0].Cmd)
+	}
+	// 末列回绕到首列
+	m.opts.SortCol = 9
+	m = applyKey(m, tea.KeyTab)
+	if m.opts.SortCol != 0 {
+		t.Fatalf("末列 Tab 应回绕到 0, 实得 %d", m.opts.SortCol)
+	}
+}
+
+func TestClearFiltersKey(t *testing.T) {
+	m := New(twoUserStub{})
+	m = typeStr(m, "/")
+	m = typeStr(m, "iter")
+	m = update(m, tea.KeyMsg{Type: tea.KeyEsc})
+	m.opts.User = "root" // 直接设置再验证 x 清除
+	m = typeStr(m, "s")
+	m = typeStr(m, "x")
+	if m.opts.Query != "" || m.opts.User != "" || m.opts.State != "" {
+		t.Fatalf("x 应清除全部过滤, 实得 %+v", m.opts)
+	}
+	if len(m.filtered) != 4 {
+		t.Fatalf("清除后应显示全部 4 条, 实得 %d", len(m.filtered))
+	}
+}
+
+func TestCursorClampedAfterFilterShrinks(t *testing.T) {
+	m := New(twoUserStub{})
+	m = applyKey(m, tea.KeyDown)
+	m = applyKey(m, tea.KeyDown)
+	m = applyKey(m, tea.KeyDown) // cursor=3
+	m = typeStr(m, "/")
+	m = typeStr(m, "iter") // 过滤后只剩 1 条
+	if m.cursor != 0 {
+		t.Fatalf("过滤收缩后光标应钳制为 0, 实得 %d", m.cursor)
+	}
+}
+
+func TestFooterAndHeaderArrowRender(t *testing.T) {
+	m := New(twoUserStub{})
+	m = applyMsg(m, tea.WindowSizeMsg{Width: 120, Height: 30})
+	out := m.View()
+	// 4 进程 · 2 运行中 · 排序: CPU↓
+	if !strings.Contains(out, "4 进程 · 2 运行中 · 排序: CPU↓") {
+		t.Errorf("页脚状态行不符: %q", out)
+	}
+	lines := strings.Split(out, "\n")
+	if !strings.Contains(lines[1], "CPU↓") {
+		t.Errorf("表头排序列应带方向箭头: %q", lines[1])
+	}
+}
+
+func TestEmptyStateHintRender(t *testing.T) {
+	m := New(twoUserStub{})
+	m = applyMsg(m, tea.WindowSizeMsg{Width: 120, Height: 30})
+	m = typeStr(m, "/")
+	m = typeStr(m, "zzznomatch")
+	out := m.View()
+	if !strings.Contains(out, "无匹配进程") || !strings.Contains(out, "x 清除全部过滤") {
+		t.Errorf("空态提示缺失: %q", out)
+	}
+}
+
+func TestSearchInputRendersOnFirstLine(t *testing.T) {
+	m := New(twoUserStub{})
+	m = applyMsg(m, tea.WindowSizeMsg{Width: 120, Height: 30})
+	lines := strings.Split(m.View(), "\n")
+	if !strings.HasPrefix(lines[0], "搜索:") {
+		t.Errorf("首行应是搜索行: %q", lines[0])
+	}
+}
+
+func TestSearchInteractiveTeatest(t *testing.T) {
+	tm := teatest.NewTestModel(t, New(twoUserStub{}), teatest.WithInitialTermSize(120, 30))
+	waitFor(t, tm, "nginx")
+	tm.Type("/")
+	tm.Type("i")
+	tm.Type("T")
+	teatest.WaitFor(t, tm.Output(), func(bts []byte) bool {
+		s := string(bts)
+		return strings.Contains(s, "iTerm2") && !strings.Contains(s, "nginx")
+	}, teatest.WithDuration(3*time.Second))
+	tm.Type("q") // 聚焦中 q 是输入
+	tm.Quit()
+	tm.WaitFinished(t, teatest.WithFinalTimeout(3*time.Second))
+}
+
+func update(m Model, msg tea.Msg) Model {
+	next, _ := m.Update(msg)
+	return next.(Model)
 }
