@@ -59,6 +59,18 @@ func TestMockSourceFieldsPopulated(t *testing.T) {
 	}
 }
 
+func TestMockSourceStartAndThreadsPopulated(t *testing.T) {
+	procs, _ := NewMockSource().List()
+	for _, p := range procs {
+		if p.Start.IsZero() {
+			t.Errorf("PID %d Start 未填充", p.PID)
+		}
+		if p.Threads < 1 {
+			t.Errorf("PID %d Threads 应>=1, 实得 %d", p.PID, p.Threads)
+		}
+	}
+}
+
 func TestMockSourceStatesCoverAllFive(t *testing.T) {
 	src := NewMockSource()
 	procs, _ := src.List()

@@ -1,0 +1,195 @@
+package ui
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"kit-proc/internal/proc"
+)
+
+// --- Task 3: 行选择 + 详情概览面板 + Esc 分层 ---
+
+func TestDetailLinesOverviewFields(t *testing.T) {
+	p := proc.Process{
+		PID: 401, State: proc.StateRun, NI: 5, CPU: 12.6, Mem: 2.4,
+		Res: 310000, CPUTime: 452100, Threads: 7,
+		Start: time.Date(2026, 12, 6, 8, 30, 0, 0, time.UTC),
+		Cmd:   "node dev-server.js",
+	}
+	joined := strings.Join(detailLines(p), "\n")
+	for _, want := range []string{"401", "运行 R", "2026-12-06 08:30", "Nice: 5", "12.6", "2.4", "302.7M", "125:35", "线程: 7"} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("详情概览缺 %q: %q", want, joined)
+		}
+	}
+}
+
+func TestDetailRenderContainsFullCmd(t *testing.T) {
+	m := Model{filtered: []proc.Process{{PID: 1, State: proc.StateSleep, Threads: 1, Cmd: "nginx: worker process"}}}
+	out := m.renderDetail(m.filtered[0])
+	if !strings.Contains(out, "nginx: worker process") {
+		t.Errorf("详情应含完整命令: %q", out)
+	}
+	if !strings.Contains(out, "进程详情") {
+		t.Errorf("详情应含面板标题: %q", out)
+	}
+}
+
+func TestEnterTogglesDetailPanel(t *testing.T) {
+	m := New(twoUserStub{})
+	m = applyMsg(m, tea.WindowSizeMsg{Width: 120, Height: 30})
+	if m.detailOpen {
+		t.Fatal("初始详情应关闭")
+	}
+	m = applyKey(m, tea.KeyEnter)
+	if !m.detailOpen {
+		t.Fatal("Enter 应打开详情面板")
+	}
+	out := m.View()
+	if !strings.Contains(out, "进程详情") || !strings.Contains(out, "iTerm2") {
+		t.Errorf("详情打开后视图应含面板与当前进程完整命令: %q", out)
+	}
+	m = applyKey(m, tea.KeyEnter)
+	if m.detailOpen {
+		t.Fatal("详情打开时再按 Enter 应关闭")
+	}
+	m = applyKey(m, tea.KeyEnter)
+	m = applyKey(m, tea.KeyEsc)
+	if m.detailOpen {
+		t.Fatal("Esc 应关闭详情面板")
+	}
+}
+
+// Esc 分层: 下拉 > 详情面板 > 清搜索。
+func TestEscLayering(t *testing.T) {
+	// 详情打开 + 搜索聚焦: Esc 先关面板, 保留搜索聚焦与查询
+	m := New(twoUserStub{})
+	m = applyKey(m, tea.KeyEnter) // 详情开
+	m = typeStr(m, "/")
+	m = typeStr(m, "iter") // 过滤剩 iTerm2
+	m = update(m, tea.KeyMsg{Type: tea.KeyEsc})
+	if m.detailOpen {
+		t.Error("第一层 Esc 应关详情面板")
+	}
+	if !m.searchFocus || m.opts.Query != "iter" {
+		t.Errorf("面板层 Esc 不应动搜索, 实得 focus=%v query=%q", m.searchFocus, m.opts.Query)
+	}
+	// 再 Esc: 清搜索并失焦
+	m = update(m, tea.KeyMsg{Type: tea.KeyEsc})
+	if m.searchFocus || m.opts.Query != "" {
+		t.Errorf("第二层 Esc 应清搜索并失焦, 实得 focus=%v query=%q", m.searchFocus, m.opts.Query)
+	}
+	// 下拉打开优先于面板: Esc 只关下拉
+	m2 := New(twoUserStub{})
+	m2 = applyKey(m2, tea.KeyEnter)
+	m2 = typeStr(m2, "u")
+	m2 = update(m2, tea.KeyMsg{Type: tea.KeyEsc})
+	if m2.dropOpen {
+		t.Error("Esc 应关下拉")
+	}
+	if !m2.detailOpen {
+		t.Error("下拉层 Esc 不应动详情面板")
+	}
+}
+
+type refreshStub struct{ calls int }
+
+func (s *refreshStub) List() ([]proc.Process, error) {
+	s.calls++
+	first := []proc.Process{
+		{PID: 1, User: "u", State: proc.StateSleep, CPU: 0.1, Res: 1024, CPUTime: 60, Threads: 1, Start: time.Unix(1765000000, 0), Cmd: "one"},
+		{PID: 2, User: "u", State: proc.StateRun, CPU: 2.0, Res: 2048, CPUTime: 120, Threads: 2, Start: time.Unix(1765000001, 0), Cmd: "two"},
+		{PID: 3, User: "u", State: proc.StateSleep, CPU: 0.5, Res: 3072, CPUTime: 180, Threads: 3, Start: time.Unix(1765000002, 0), Cmd: "three"},
+	}
+	if s.calls == 1 {
+		return first, nil
+	}
+	// 第二次采样: pid 2 终止, pid 3 CPU 变化且索引前移
+	return []proc.Process{
+		first[0],
+		{PID: 3, User: "u", State: proc.StateRun, CPU: 9.9, Res: 3072, CPUTime: 200, Threads: 3, Start: first[2].Start, Cmd: "three"},
+	}, nil
+}
+
+// 刷新后按 pid 保持选中, 面板内容跟随更新。
+func TestRefreshKeepsSelectionByPid(t *testing.T) {
+	src := &refreshStub{}
+	m := New(src)
+	m = applyMsg(m, tea.WindowSizeMsg{Width: 120, Height: 30})
+	m = applyKey(m, tea.KeyDown)
+	m = applyKey(m, tea.KeyDown) // cursor=2 → pid 3
+	m = applyKey(m, tea.KeyEnter)
+	m = update(m, refreshMsg{})
+	if src.calls != 2 {
+		t.Fatalf("刷新应重新采样, 实得 %d 次", src.calls)
+	}
+	if m.cursor != 1 {
+		t.Errorf("刷新后光标应跟随 pid3 到索引 1, 实得 %d", m.cursor)
+	}
+	if !m.detailOpen {
+		t.Fatal("刷新后详情面板应保持打开")
+	}
+	out := m.View()
+	if !strings.Contains(out, "9.9") {
+		t.Errorf("刷新后面板内容应跟随新数据(CPU 9.9): %q", out)
+	}
+}
+
+// 选中的进程终止后刷新, 面板自动隐藏。
+func TestRefreshClosesPanelWhenProcTerminated(t *testing.T) {
+	src := &refreshStub{}
+	m := New(src)
+	m = applyMsg(m, tea.WindowSizeMsg{Width: 120, Height: 30})
+	m = applyKey(m, tea.KeyEnter) // CPU 降序首行即 pid 2
+	m = update(m, refreshMsg{}) // pid 2 消失
+	if m.detailOpen {
+		t.Error("选中进程终止后面板应自动关闭")
+	}
+	if m.cursor != 0 {
+		t.Errorf("pid2 消失后光标应保持在界内(0), 实得 %d", m.cursor)
+	}
+}
+
+// 窄终端(<60 列)时详情面板覆盖全屏, 不与表格并排。
+func TestDetailPanelNarrowTerminalCoversScreen(t *testing.T) {
+	m := New(twoUserStub{})
+	m = applyMsg(m, tea.WindowSizeMsg{Width: 50, Height: 20})
+	m = applyKey(m, tea.KeyEnter)
+	out := m.View()
+	if !strings.Contains(out, "进程详情") {
+		t.Fatalf("窄终端详情打开应渲染面板: %q", out)
+	}
+	if strings.Contains(out, "排序:") {
+		t.Errorf("窄终端面板应覆盖全屏(无表格页脚): %q", out)
+	}
+}
+
+// 宽终端时表格与面板并排, 两者同时可见。
+func TestDetailPanelSideBySideWide(t *testing.T) {
+	m := New(twoUserStub{})
+	m = applyMsg(m, tea.WindowSizeMsg{Width: 120, Height: 30})
+	m = applyKey(m, tea.KeyEnter)
+	lines := strings.Split(m.View(), "\n")
+	foundHeader, foundPanel := false, false
+	for _, l := range lines {
+		if strings.Contains(l, "排序:") {
+			foundHeader = true
+		}
+		if strings.Contains(l, "进程详情") {
+			foundPanel = true
+		}
+	}
+	if !foundHeader || !foundPanel {
+		t.Errorf("宽终端应同时可见表格与面板: header=%v panel=%v", foundHeader, foundPanel)
+	}
+}
+
+// refreshMsg 应触发重采样并驱动后续刷新。
+func TestInitReturnsRefreshTick(t *testing.T) {
+	m := New(twoUserStub{})
+	if m.Init() == nil {
+		t.Fatal("Init 应返回刷新 tick 命令")
+	}
+}
