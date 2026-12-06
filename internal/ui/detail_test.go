@@ -26,6 +26,24 @@ func TestDetailLinesOverviewFields(t *testing.T) {
 	}
 }
 
+// Important-1 保真: 概览 kv 第二行为用户行(原型 d-body 用户字段)。
+func TestDetailLinesHasUserRow(t *testing.T) {
+	p := proc.Process{PID: 401, User: "explore", State: proc.StateRun, Threads: 1}
+	lines := detailLines(p)
+	if lines[1] != "用户:   explore" {
+		t.Errorf("概览第 2 行应为用户行, 实得 %q", lines[1])
+	}
+}
+
+// Important-1 保真: 面板头部含 "PID x · user"(原型 d-pid)。
+func TestDetailHeaderShowsPidAndUser(t *testing.T) {
+	m := Model{filtered: []proc.Process{{PID: 401, User: "explore", State: proc.StateRun, Threads: 1, Cmd: "node"}}}
+	out := m.renderDetail(m.filtered[0])
+	if !strings.Contains(out, "PID 401 · explore") {
+		t.Errorf("面板头部应含 PID 401 · explore: %q", out)
+	}
+}
+
 func TestDetailRenderContainsFullCmd(t *testing.T) {
 	m := Model{filtered: []proc.Process{{PID: 1, State: proc.StateSleep, Threads: 1, Cmd: "nginx: worker process"}}}
 	out := m.renderDetail(m.filtered[0])

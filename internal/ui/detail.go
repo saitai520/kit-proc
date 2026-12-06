@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -42,11 +43,12 @@ func (m Model) selected() proc.Process {
 }
 
 // detailLines 详情概览页纯文本行(不含完整命令), 供断言与渲染共用。
-// 概览字段: PID/状态/启动时间/Nice/CPU/内存/常驻内存/CPU时间/线程数;
+// 概览字段: PID/用户/状态/启动时间/Nice/CPU/内存/常驻内存/CPU时间/线程数;
 // 线程/fd/网络深分页见下方 Task 9 状态机。
 func detailLines(p proc.Process) []string {
 	return []string{
 		fmt.Sprintf("PID:    %d", p.PID),
+		fmt.Sprintf("用户:   %s", p.User),
 		fmt.Sprintf("状态:   %s", stateLabel(p.State)),
 		fmt.Sprintf("启动:   %s", p.Start.Format("2006-01-02 15:04")),
 		fmt.Sprintf("Nice: %d", p.NI),
@@ -68,9 +70,9 @@ func (m Model) listenPortsLine(p proc.Process) string {
 // Task 9: 标题行含分页标签, tab>0 时渲染对应分页内容而非概览。
 func (m Model) renderDetail(p proc.Process) string {
 	var b strings.Builder
-	// Ticket 14: 头部可见关闭入口, 专用键位 c(与 Esc 关面板同路径)
-	b.WriteString("── 进程详情 " + m.tabHeader() + " (h/l 切换) ── " +
-		accentStyle.Render("[✕]关闭(c)") + "\n")
+	// Ticket 14: 头部可见关闭入口, 专用键位 c(与 Esc 关面板同路径); 头部含 PID · 用户(原型 d-pid)
+	b.WriteString("── 进程详情 PID " + strconv.Itoa(p.PID) + " · " + p.User + " " +
+		m.tabHeader() + " (h/l 切换) ── " + accentStyle.Render("[✕]关闭(c)") + "\n")
 	if m.tab == 0 {
 		for _, l := range detailLines(p) {
 			b.WriteString(l)
