@@ -380,16 +380,11 @@ func (m Model) handleSearchKeys(msg tea.KeyMsg) Model {
 		}
 		m.applyFilter()
 	case tea.KeyEsc:
-		// Esc 分层裁定: 详情面板打开时先关面板(保留搜索态), 否则清搜索并失焦
-		if m.detailOpen {
-			m.detailOpen = false
-			return m
-		}
+		// M4 保真: Esc 分层为 模态→清搜索→面板; 搜索聚焦时 Esc 恒清搜索并失焦,
+		// 面板由常态 Esc(下层)关闭
 		m.searchFocus = false
-		if m.opts.Query != "" {
-			m.opts.Query = ""
-			m.applyFilter()
-		}
+		m.opts.Query = ""
+		m.applyFilter()
 	}
 	return m
 }

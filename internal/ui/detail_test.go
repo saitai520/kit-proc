@@ -80,24 +80,25 @@ func TestEnterTogglesDetailPanel(t *testing.T) {
 	}
 }
 
-// Esc 分层: 下拉 > 详情面板 > 清搜索。
+// Esc 分层(M4 裁定反转): 下拉 > 清搜索 > 详情面板, 对照原型 Esc 分层顺序
+// 模态→清搜索→面板。旧断言(面板优先于清搜索)作废。
 func TestEscLayering(t *testing.T) {
-	// 详情打开 + 搜索聚焦: Esc 先关面板, 保留搜索聚焦与查询
+	// 详情打开 + 搜索聚焦: Esc 先清搜索并失焦, 保留面板
 	m := New(twoUserStub{})
 	m = applyKey(m, tea.KeyEnter) // 详情开
 	m = typeStr(m, "/")
 	m = typeStr(m, "iter") // 过滤剩 iTerm2
 	m = update(m, tea.KeyMsg{Type: tea.KeyEsc})
-	if m.detailOpen {
-		t.Error("第一层 Esc 应关详情面板")
+	if !m.detailOpen {
+		t.Error("第一层 Esc(清搜索)应保留详情面板")
 	}
-	if !m.searchFocus || m.opts.Query != "iter" {
-		t.Errorf("面板层 Esc 不应动搜索, 实得 focus=%v query=%q", m.searchFocus, m.opts.Query)
-	}
-	// 再 Esc: 清搜索并失焦
-	m = update(m, tea.KeyMsg{Type: tea.KeyEsc})
 	if m.searchFocus || m.opts.Query != "" {
-		t.Errorf("第二层 Esc 应清搜索并失焦, 实得 focus=%v query=%q", m.searchFocus, m.opts.Query)
+		t.Errorf("第一层 Esc 应清搜索并失焦, 实得 focus=%v query=%q", m.searchFocus, m.opts.Query)
+	}
+	// 再 Esc: 关详情面板
+	m = update(m, tea.KeyMsg{Type: tea.KeyEsc})
+	if m.detailOpen {
+		t.Error("第二层 Esc 应关详情面板")
 	}
 	// 下拉打开优先于面板: Esc 只关下拉
 	m2 := New(twoUserStub{})
