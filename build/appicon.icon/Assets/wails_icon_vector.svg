@@ -1,13 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
-  <!-- kit-proc: 暗色底 + 进程仪表条; 近满幅, macOS 26 底板合成后仍显饱满 -->
-  <rect x="40" y="40" width="944" height="944" rx="216" fill="#0b0f14"/>
+  <!-- kit-proc: 全出血, 圆角交给系统蒙版 (rx 120 仅为无蒙版路径兜底) -->
+  <rect width="1024" height="1024" rx="120" fill="#0b0f14"/>
   <!-- 顶部状态点 + 标题槽 -->
-  <circle cx="256" cy="300" r="32" fill="#4ade80"/>
-  <rect x="324" y="268" width="204" height="64" rx="32" fill="#1a2330"/>
+  <circle cx="272" cy="316" r="34" fill="#4ade80"/>
+  <rect x="348" y="282" width="216" height="68" rx="34" fill="#1a2330"/>
   <!-- 仪表条: 彩色段 + 灰色槽 -->
-  <rect x="216" y="420" width="560" height="60" rx="30" fill="#4ade80"/>
-  <rect x="216" y="552" width="460" height="60" rx="30" fill="#4ade80"/>
-  <rect x="216" y="684" width="246" height="60" rx="30" fill="#fbbf24"/>
-  <rect x="706" y="552" width="102" height="60" rx="30" fill="#1a2330"/>
-  <rect x="492" y="684" width="316" height="60" rx="30" fill="#1a2330"/>
+  <rect x="216" y="448" width="592" height="64" rx="32" fill="#4ade80"/>
+  <rect x="216" y="588" width="486" height="64" rx="32" fill="#4ade80"/>
+  <rect x="216" y="728" width="260" height="64" rx="32" fill="#fbbf24"/>
+  <rect x="736" y="588" width="72" height="64" rx="32" fill="#1a2330"/>
+  <rect x="506" y="728" width="302" height="64" rx="32" fill="#1a2330"/>
 </svg>
