@@ -77,32 +77,60 @@ func (m Model) handleReniceKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.reniceErr = err.Error()
 			return m, nil
 		}
-		p := m.selected()
+		targets := m.targets()
 		m.reniceOpen = false
-		if err := m.source.Renice(p.PID, n); err != nil {
-			return m.withMsgf(true, "renice 失败 (PID %d): %v", p.PID, err)
+		var failErr error
+		fails := 0
+		for _, pid := range targets {
+			if err := m.source.Renice(pid, n); err != nil {
+				fails++
+				if failErr == nil {
+					failErr = err
+				}
+			}
 		}
 		m.reload()
 		m.applyFilter()
-		return m.withMsgf(false, "已将 PID %d nice 调整为 %d", p.PID, n)
+		label := m.targetLabel(len(targets))
+		if fails > 0 {
+			return m.withMsgf(true, "renice 失败 (%d/%d 个): %v", fails, len(targets), failErr)
+		}
+		return m.withMsgf(false, "已将 %s nice 调整为 %d", label, n)
 	case tea.KeyEsc:
 		m.reniceOpen = false
 	}
 	return m, nil
 }
 
-// sendSignal 对当前选中进程发送信号, 刷新数据并以页脚消息呈现结果。
+// sendSignal 向群发目标(标记集合优先, 无标记回退选中)发送信号, 刷新数据并以页脚消息呈现结果。
+// 终止类信号发送成功后清除对应标记。
 func (m Model) sendSignal(sig proc.Signal) (tea.Model, tea.Cmd) {
-	if len(m.filtered) == 0 {
+	targets := m.targets()
+	if len(targets) == 0 {
 		return m, nil
 	}
-	p := m.selected()
-	if err := m.source.Signal(p.PID, sig); err != nil {
-		return m.withMsgf(true, "%s 失败 (PID %d): %v", sig, p.PID, err)
+	// 目标表述先算好: 终止成功会清标记, 之后 batch() 已为假
+	label := m.targetLabel(len(targets))
+	var failErr error
+	fails := 0
+	for _, pid := range targets {
+		if err := m.source.Signal(pid, sig); err != nil {
+			fails++
+			if failErr == nil {
+				failErr = err
+			}
+			continue
+		}
+		if terminatingSig(sig) {
+			delete(m.marked, pid)
+		}
 	}
 	m.reload()
 	m.applyFilter()
-	return m.withMsgf(false, "已向 PID %d 发送 %s", p.PID, sig)
+	if fails > 0 {
+		return m.withMsgf(true, "%s 失败 (%d/%d 个): %v", sig, fails, len(targets), failErr)
+	}
+	return m.withMsgf(false, "已向 %s 发送 %s", label, sig)
 }
 
 // msgTimeoutMsg 页脚消息超时; 携带世代号, 过期世代不清新消息。
@@ -120,7 +148,12 @@ func (m Model) withMsgf(isErr bool, format string, args ...any) (tea.Model, tea.
 // renderSignalDialog 终止确认弹窗(确定性输出, 可断言)。
 func (m Model) renderSignalDialog() string {
 	var b strings.Builder
-	b.WriteString(fmt.Sprintf("── 终止进程 PID %d ──\n", m.selected().PID))
+	// 批量(有标记)时以数量表述, 单个保持 PID 表述
+	if m.batch() {
+		b.WriteString(fmt.Sprintf("── 终止 %d 个进程 ──\n", len(m.targets())))
+	} else {
+		b.WriteString(fmt.Sprintf("── 终止进程 PID %d ──\n", m.selected().PID))
+	}
 	for i, o := range sigOptions {
 		if i == m.sigIdx {
 			b.WriteString("▸ ")
@@ -141,7 +174,11 @@ func (m Model) renderSignalDialog() string {
 // renderReniceDialog renice 输入弹窗(确定性输出, 可断言)。
 func (m Model) renderReniceDialog() string {
 	var b strings.Builder
-	b.WriteString(fmt.Sprintf("── renice PID %d ──\n", m.selected().PID))
+	if m.batch() {
+		b.WriteString(fmt.Sprintf("── renice %d 个进程 ──\n", len(m.targets())))
+	} else {
+		b.WriteString(fmt.Sprintf("── renice PID %d ──\n", m.selected().PID))
+	}
 	b.WriteString("nice 值: " + m.reniceBuf + "▏\n")
 	if m.reniceErr != "" {
 		b.WriteString(dangerStyle.Render(m.reniceErr))
