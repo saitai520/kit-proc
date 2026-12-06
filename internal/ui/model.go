@@ -33,6 +33,8 @@ type Model struct {
 	width       int
 	height      int
 	// Ticket 04: 信号/renice 弹窗与页脚消息
+	// Ticket 05: 批量标记集合(按 pid 全局持有, 过滤/视图切换不丢失)
+	marked     map[int]bool
 	sigOpen    bool
 	sigIdx     int
 	reniceOpen bool
@@ -69,6 +71,14 @@ func (m *Model) applyFilter() {
 		pid = m.filtered[m.cursor].PID
 	}
 	m.filtered = FilterSort(m.procs, m.opts)
+	// 刷新后已消失进程的标记自动清除
+	if len(m.marked) > 0 {
+		for pid := range m.marked {
+			if !slices.ContainsFunc(m.procs, func(p proc.Process) bool { return p.PID == pid }) {
+				delete(m.marked, pid)
+			}
+		}
+	}
 	if tracked {
 		if i := slices.IndexFunc(m.filtered, func(p proc.Process) bool { return p.PID == pid }); i >= 0 {
 			m.cursor = i
@@ -157,6 +167,19 @@ func (m Model) handleKeys(msg tea.KeyMsg) Model {
 			m.reniceOpen = true
 			m.reniceBuf = ""
 			m.reniceErr = ""
+		}
+	case " ":
+		// Space 切换当前行标记(无行不响应)
+		if len(m.filtered) > 0 {
+			if m.marked == nil {
+				m.marked = map[int]bool{}
+			}
+			pid := m.filtered[m.cursor].PID
+			if m.marked[pid] {
+				delete(m.marked, pid)
+			} else {
+				m.marked[pid] = true
+			}
 		}
 	case "enter":
 		// Enter 语义裁定: 列表态开详情, 详情态再按关闭
@@ -307,7 +330,11 @@ func (m Model) footerLine() string {
 	if m.opts.SortAsc {
 		dir = "↑"
 	}
-	return fmt.Sprintf("%d 进程 · %d 运行中 · 排序: %s%s", len(m.filtered), runs, headers[m.opts.SortCol], dir)
+	s := fmt.Sprintf("%d 进程 · %d 运行中 · 排序: %s%s", len(m.filtered), runs, headers[m.opts.SortCol], dir)
+	if n := m.markCount(); n > 0 {
+		s += fmt.Sprintf(" · %d 已标记", n)
+	}
+	return s
 }
 
 // renderDropdown 用户过滤浮层(轻量自研, 不引 bubbles/list)。
@@ -353,6 +380,10 @@ func (m Model) View() string {
 	cells := make([][]string, len(m.filtered))
 	for i, p := range m.filtered {
 		cells[i] = FormatCells(p)
+		// Ticket 05: 命令列内联标记标识(accent 样式)
+		if m.marked[p.PID] {
+			cells[i][9] = accentStyle.Render(cells[i][9] + " [已标记]")
+		}
 	}
 	hdrs := slices.Clone(headers)
 	hdrs[m.opts.SortCol] += arrow(m.opts.SortAsc)

@@ -30,4 +30,5 @@ var (
 	dialogStyle = lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).Padding(0, 1)
 	dangerStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("196"))
 	okMsgStyle  = lipgloss.NewStyle().Foreground(lipgloss.Color("82"))
+	accentStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("51")) // 标记标识
 )
