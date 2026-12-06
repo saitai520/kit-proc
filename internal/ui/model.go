@@ -32,6 +32,15 @@ type Model struct {
 	dropIdx     int
 	width       int
 	height      int
+	// Ticket 04: 信号/renice 弹窗与页脚消息
+	sigOpen    bool
+	sigIdx     int
+	reniceOpen bool
+	reniceBuf  string
+	reniceErr  string
+	msg        string
+	msgErr     bool
+	msgGen     int
 }
 
 // New 初始化模型并加载一次数据源。加载失败时 procs/filtered 为空。
@@ -92,8 +101,19 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.reload()
 		m.applyFilter()
 		return m, refreshTick()
+	case msgTimeoutMsg:
+		if msg.gen == m.msgGen {
+			m.msg = ""
+		}
 	case tea.KeyMsg:
 		k := msg.String()
+		// 模态弹窗最顶层: 打开期间键盘限域于弹窗
+		if m.sigOpen {
+			return m.handleSignalKeys(msg)
+		}
+		if m.reniceOpen {
+			return m.handleReniceKeys(msg)
+		}
 		if !m.dropOpen && !m.searchFocus && (k == "q" || k == "ctrl+c") {
 			return m, tea.Quit
 		}
@@ -103,6 +123,13 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.searchFocus {
 			return m.handleSearchKeys(msg), nil
 		}
+		// SIGSTOP/SIGCONT 快捷键(需返回消息定时命令, 在 Update 层路由)
+		if k == "p" {
+			return m.sendSignal(proc.SigStop)
+		}
+		if k == "r" {
+			return m.sendSignal(proc.SigCont)
+		}
 		return m.handleKeys(msg), nil
 	}
 	return m, nil
@@ -111,13 +138,25 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 // handleKeys 常态按键。
 func (m Model) handleKeys(msg tea.KeyMsg) Model {
 	switch msg.String() {
-	case "up", "k":
+	case "up":
 		if m.cursor > 0 {
 			m.cursor--
 		}
 	case "down", "j":
 		if m.cursor < len(m.filtered)-1 {
 			m.cursor++
+		}
+	case "k":
+		// k=终止确认弹窗(裁定取代原 k=上移; 上移用方向键)
+		if len(m.filtered) > 0 {
+			m.sigOpen = true
+			m.sigIdx = 0
+		}
+	case "n":
+		if len(m.filtered) > 0 {
+			m.reniceOpen = true
+			m.reniceBuf = ""
+			m.reniceErr = ""
 		}
 	case "enter":
 		// Enter 语义裁定: 列表态开详情, 详情态再按关闭
@@ -250,8 +289,14 @@ func (m Model) searchLine() string {
 	return "搜索: " + m.opts.Query + "  (/ 聚焦 · x 清除过滤)"
 }
 
-// footerLine 页脚状态行: N 进程 · M 运行中 · 排序: <键>。
+// footerLine 页脚状态行: N 进程 · M 运行中 · 排序: <键>; 有消息时显示消息(3 秒超时恢复)。
 func (m Model) footerLine() string {
+	if m.msg != "" {
+		if m.msgErr {
+			return dangerStyle.Render(m.msg)
+		}
+		return okMsgStyle.Render(m.msg)
+	}
 	runs := 0
 	for _, p := range m.filtered {
 		if p.State == proc.StateRun {
@@ -284,6 +329,13 @@ func (m Model) renderDropdown() string {
 }
 
 func (m Model) View() string {
+	// 模态弹窗: 整屏替换为居中弹窗盒
+	if m.sigOpen {
+		return m.overlayDialog(m.renderSignalDialog())
+	}
+	if m.reniceOpen {
+		return m.overlayDialog(m.renderReniceDialog())
+	}
 	if m.procs == nil {
 		if _, err := m.source.List(); err != nil {
 			return "读取进程失败: " + err.Error()

@@ -24,3 +24,10 @@ func padEnd(s string, w int) string {
 
 // dropdownStyle 用户过滤浮层样式。
 var dropdownStyle = lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).Padding(0, 1)
+
+// dialogStyle 信号/renice 模态弹窗样式; dangerStyle 危险项(SIGKILL/错误); okMsgStyle 成功消息。
+var (
+	dialogStyle = lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).Padding(0, 1)
+	dangerStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("196"))
+	okMsgStyle  = lipgloss.NewStyle().Foreground(lipgloss.Color("82"))
+)

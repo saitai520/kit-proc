@@ -10,7 +10,7 @@ import (
 	"kit-proc/internal/proc"
 )
 
-type procStub struct{}
+type procStub struct{ noopActions }
 
 func (procStub) List() ([]proc.Process, error) {
 	return []proc.Process{
@@ -99,7 +99,7 @@ func TestModelResizeNoPanic(t *testing.T) {
 	}
 }
 
-type manyProcStub struct{}
+type manyProcStub struct{ noopActions }
 
 func (manyProcStub) List() ([]proc.Process, error) {
 	procs := make([]proc.Process, 50)
@@ -163,7 +163,7 @@ func TestModelNarrowWidthKeepsAlignment(t *testing.T) {
 	}
 }
 
-type longCmdStub struct{}
+type longCmdStub struct{ noopActions }
 
 func (longCmdStub) List() ([]proc.Process, error) {
 	return []proc.Process{
@@ -183,7 +183,7 @@ func TestModelNarrowWidthTruncatesCmd(t *testing.T) {
 
 // --- Task 2: 搜索 / 状态过滤 / 用户下拉 / 排序 / 页脚 ---
 
-type twoUserStub struct{}
+type twoUserStub struct{ noopActions }
 
 func (twoUserStub) List() ([]proc.Process, error) {
 	return []proc.Process{
