@@ -253,3 +253,44 @@ type treeSource struct{ noopActions }
 func (treeSource) List() ([]proc.Process, error) {
 	return treeProcs(), nil
 }
+
+// --- Ticket 13: 树视图标记显示(与列表同文案同 accent 色) + Space 切换 ---
+
+// 树中被标记进程在节点元信息尾部内联显示 [已标记], 页脚计数同步。
+func TestTreeRendersMarkBadgeAndFooterCount(t *testing.T) {
+	lipgloss.SetColorProfile(termenv.ANSI256)
+	m := New(treeSource{})
+	m = applyMsg(m, tea.WindowSizeMsg{Width: 120, Height: 30})
+	m = typeStr(m, "2") // 树视图
+	m = typeStr(m, " ") // Space 标记当前树行(launchd PID 1)
+	out := m.View()
+	if !strings.Contains(out, "[已标记]") {
+		t.Errorf("树中被标记行应内联显示 [已标记]: %q", out)
+	}
+	if !strings.Contains(out, "1 已标记") {
+		t.Errorf("页脚计数应与树视图标记同步: %q", out)
+	}
+	m = typeStr(m, " ") // 再按取消
+	if out := m.View(); strings.Contains(out, "已标记") {
+		t.Errorf("取消标记后树视图不应再有标识与计数: %q", out)
+	}
+}
+
+// 树/列表双向一致: 树中标记, 回列表仍可见; 列表中取消, 树中同步消失。
+func TestTreeMarksBidirectional(t *testing.T) {
+	lipgloss.SetColorProfile(termenv.ANSI256)
+	m := New(treeSource{})
+	m = applyMsg(m, tea.WindowSizeMsg{Width: 120, Height: 30})
+	m = typeStr(m, "2")
+	m = typeStr(m, " ") // 树中标记
+	m = typeStr(m, "1") // 回列表
+	if !strings.Contains(m.View(), "[已标记]") {
+		t.Errorf("树中标记的进程回列表视图应仍显示 [已标记]: %q", m.View())
+	}
+	m = typeStr(m, "2")
+	m = typeStr(m, " ") // 树中再按取消
+	m = typeStr(m, "1")
+	if out := m.View(); strings.Contains(out, "已标记") {
+		t.Errorf("树中取消后列表不应再有标记: %q", out)
+	}
+}
