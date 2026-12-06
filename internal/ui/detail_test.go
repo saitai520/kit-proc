@@ -196,3 +196,147 @@ func TestInitReturnsRefreshTick(t *testing.T) {
 		t.Fatal("Init 应返回刷新 tick 命令")
 	}
 }
+
+// --- Ticket 15: 详情面板底部操作行(原型 d-actions 保真) ---
+
+// 操作行渲染四入口: 可用为 accent 标签 [P]/[R]/[N]/[K], 置灰为 muted+前缀-。
+func TestActionBarRendersFourEntries(t *testing.T) {
+	m := Model{filtered: []proc.Process{{PID: 1, State: proc.StateRun, Cmd: "nginx"}}}
+	out := m.renderDetail(m.filtered[0])
+	for _, want := range []string{"[P]暂停", "[N]优先级", "[K]终止"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("运行态操作行应含可用入口 %q: %q", want, out)
+		}
+	}
+	if !strings.Contains(out, "-[R]恢复") {
+		t.Errorf("非 stop 态 [R]恢复 应置灰(前缀-): %q", out)
+	}
+}
+
+// 按状态禁用语义(原型一致): stop/dead 禁 P, 非 stop 禁 R, dead 禁 K, N 恒可用。
+func TestActionBarDisabledByState(t *testing.T) {
+	cases := []struct {
+		state   proc.State
+		greyed  []string
+		enabled []string
+	}{
+		{proc.StateRun, []string{"-[R]恢复"}, []string{"[P]暂停", "[K]终止"}},
+		{proc.StateSleep, []string{"-[R]恢复"}, []string{"[P]暂停", "[K]终止"}},
+		{proc.StateWait, []string{"-[R]恢复"}, []string{"[P]暂停", "[K]终止"}},
+		{proc.StateStop, []string{"-[P]暂停"}, []string{"[R]恢复", "[K]终止"}},
+		{proc.StateDead, []string{"-[P]暂停", "-[R]恢复", "-[K]终止"}, nil},
+	}
+	for _, c := range cases {
+		m := Model{filtered: []proc.Process{{PID: 1, State: c.state, Cmd: "x"}}}
+		out := m.renderDetail(m.filtered[0])
+		for _, g := range c.greyed {
+			if !strings.Contains(out, g) {
+				t.Errorf("状态 %s 应置灰 %q: %q", c.state, g, out)
+			}
+		}
+		for _, e := range c.enabled {
+			if strings.Contains(out, "-"+e) {
+				t.Errorf("状态 %s 入口 %q 不应置灰: %q", c.state, e, out)
+			}
+			if !strings.Contains(out, e) {
+				t.Errorf("状态 %s 应含可用入口 %q: %q", c.state, e, out)
+			}
+		}
+		// N 恒可用(含 dead)
+		if strings.Contains(out, "-[N]优先级") {
+			t.Errorf("状态 %s [N]优先级 恒可用不应置灰: %q", c.state, out)
+		}
+	}
+}
+
+// 面板内按键与标签文案一致且走既有路径: p/r 发信号, k 开终止弹窗, n 开 renice 弹窗。
+func TestPanelKeysTriggerExistingPaths(t *testing.T) {
+	src := newActionStub()
+	m := New(src)
+	m = applyMsg(m, tea.WindowSizeMsg{Width: 120, Height: 30})
+	m = applyKey(m, tea.KeyEnter) // 光标 pid 401 (run)
+	if !m.detailOpen {
+		t.Fatal("前置: 详情面板应打开")
+	}
+	m = typeStr(m, "p")
+	if len(src.sigs) != 1 || src.sigs[0] != "401:SIGSTOP" {
+		t.Errorf("面板内 p 应走既有 sendSignal 路径, 实得 %v", src.sigs)
+	}
+	// run 态 r 置灰被拦(ticket 15 禁用语义); stop 态 r 可触发已在拦截测试覆盖
+	m = typeStr(m, "r")
+	if len(src.sigs) != 1 {
+		t.Errorf("run 态面板内 r 应被拦截, 实得 %v", src.sigs)
+	}
+	m = typeStr(m, "k")
+	if !m.sigOpen {
+		t.Error("面板内 k 应打开终止确认弹窗")
+	}
+	m = update(m, tea.KeyMsg{Type: tea.KeyEsc})
+	m = typeStr(m, "n")
+	if !m.reniceOpen {
+		t.Error("面板内 n 应打开 renice 弹窗")
+	}
+}
+
+// 置灰入口不可触发(与渲染一致): 面板打开时按状态拦截 p/r/k, n 恒可用。
+func TestPanelDisabledKeysBlockedByState(t *testing.T) {
+	build := func(state proc.State) (Model, *actionStub) {
+		src := &actionStub{procs: []proc.Process{
+			{PID: 9, User: "u", State: state, NI: 0, Cmd: "x"},
+		}}
+		m := New(src)
+		m = applyMsg(m, tea.WindowSizeMsg{Width: 120, Height: 30})
+		m = applyKey(m, tea.KeyEnter)
+		return m, src
+	}
+	// sleep 非 stop: r 置灰不可触发
+	m, src := build(proc.StateSleep)
+	m = typeStr(m, "r")
+	if len(src.sigs) != 0 {
+		t.Errorf("sleep 态面板内 r 应被拦截, 实得 %v", src.sigs)
+	}
+	// dead: p/k 置灰不可触发, k 也不应打开弹窗; n 恒可用
+	m, src = build(proc.StateDead)
+	m = typeStr(m, "p")
+	if len(src.sigs) != 0 {
+		t.Errorf("dead 态面板内 p 应被拦截, 实得 %v", src.sigs)
+	}
+	m = typeStr(m, "k")
+	if m.sigOpen || len(src.sigs) != 0 {
+		t.Errorf("dead 态面板内 k 应被拦截, sigOpen=%v sigs=%v", m.sigOpen, src.sigs)
+	}
+	m = typeStr(m, "n")
+	if !m.reniceOpen {
+		t.Error("dead 态 n 恒可用, renice 弹窗应打开")
+	}
+	// stop: p 置灰不可触发, r 可用
+	m, src = build(proc.StateStop)
+	m = typeStr(m, "p")
+	if len(src.sigs) != 0 {
+		t.Errorf("stop 态面板内 p 应被拦截, 实得 %v", src.sigs)
+	}
+	m = typeStr(m, "r")
+	if len(src.sigs) != 1 || src.sigs[0] != "9:SIGCONT" {
+		t.Errorf("stop 态面板内 r 应发送 SIGCONT, 实得 %v", src.sigs)
+	}
+}
+
+// 面板打开时进程状态随 refreshMsg 变化, 操作行即时更新(复用 renderDetail 时机)。
+func TestActionBarUpdatesOnRefresh(t *testing.T) {
+	src := &refreshStub{} // pid3: sleep → run
+	m := New(src)
+	m = applyMsg(m, tea.WindowSizeMsg{Width: 120, Height: 30})
+	m = applyKey(m, tea.KeyDown)
+	m = applyKey(m, tea.KeyDown) // cursor=2 → pid 3
+	m = applyKey(m, tea.KeyEnter)
+	if out := m.View(); !strings.Contains(out, "-[R]恢复") {
+		t.Errorf("sleep 态刷新前 [R]应置灰: %q", out)
+	}
+	m = update(m, refreshMsg{}) // pid3 变 run
+	if out := m.View(); !strings.Contains(out, "-[R]恢复") {
+		t.Errorf("刷新后 run 态 [R]仍应置灰(非 stop): %q", out)
+	}
+	if out := m.View(); !strings.Contains(out, "[P]暂停") {
+		t.Errorf("刷新后 run 态 [P]应可用: %q", out)
+	}
+}
