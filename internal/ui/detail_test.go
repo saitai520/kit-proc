@@ -94,7 +94,10 @@ func TestEscLayering(t *testing.T) {
 	}
 }
 
-type refreshStub struct{ calls int }
+type refreshStub struct {
+	noopActions
+	calls int
+}
 
 func (s *refreshStub) List() ([]proc.Process, error) {
 	s.calls++
@@ -143,7 +146,7 @@ func TestRefreshClosesPanelWhenProcTerminated(t *testing.T) {
 	m := New(src)
 	m = applyMsg(m, tea.WindowSizeMsg{Width: 120, Height: 30})
 	m = applyKey(m, tea.KeyEnter) // CPU 降序首行即 pid 2
-	m = update(m, refreshMsg{}) // pid 2 消失
+	m = update(m, refreshMsg{})   // pid 2 消失
 	if m.detailOpen {
 		t.Error("选中进程终止后面板应自动关闭")
 	}

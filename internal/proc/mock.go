@@ -1,17 +1,36 @@
 package proc
 
-import "time"
+import (
+	"fmt"
+	"slices"
+	"time"
+)
 
 // MockSource 固定 36 条模拟进程, 数据形态与 index.html 原型 BASE 数组一致
 // (数值不必逐值相同), 沿用原型的 PPID/PORT 映射。
-type MockSource struct{}
+// 支持信号/renice 操作与按 PID 注入操作错误(EPERM 场景)。
+type MockSource struct {
+	procs []Process
+	errs  map[int]error
+}
 
 func NewMockSource() *MockSource { return &MockSource{} }
 
-func (MockSource) List() ([]Process, error) {
-	// 启动时间/线程数逐条确定性生成 (数据静态, 不随真实时间漂移)
+// SetError 注入指定 PID 的操作错误, Signal/Renice 原样返回; 传 nil 清除。
+func (s *MockSource) SetError(pid int, err error) {
+	if s.errs == nil {
+		s.errs = map[int]error{}
+	}
+	s.errs[pid] = err
+}
+
+// init 首次访问时从静态数据初始化可变副本(启动时间/线程数确定性填充)。
+func (s *MockSource) init() {
+	if s.procs != nil {
+		return
+	}
 	base := time.Date(2026, 12, 6, 8, 0, 0, 0, time.Local)
-	out := make([]Process, len(mockProcs))
+	s.procs = make([]Process, len(mockProcs))
 	for i, p := range mockProcs {
 		if p.Start.IsZero() {
 			p.Start = base.Add(time.Duration(i) * time.Minute)
@@ -19,9 +38,59 @@ func (MockSource) List() ([]Process, error) {
 		if p.Threads == 0 {
 			p.Threads = 1 + i%8
 		}
-		out[i] = p
+		s.procs[i] = p
 	}
-	return out, nil
+}
+
+// lookup 返回 pid 在可变副本中的下标, 不存在返回 -1。
+func (s *MockSource) lookup(pid int) int {
+	s.init()
+	for i := range s.procs {
+		if s.procs[i].PID == pid {
+			return i
+		}
+	}
+	return -1
+}
+
+func (s *MockSource) List() ([]Process, error) {
+	s.init()
+	return slices.Clone(s.procs), nil
+}
+
+func (s *MockSource) Signal(pid int, sig Signal) error {
+	if err := s.errs[pid]; err != nil {
+		return err
+	}
+	i := s.lookup(pid)
+	if i < 0 {
+		return fmt.Errorf("无此进程 PID %d", pid)
+	}
+	switch sig {
+	case SigTerm, SigKill, SigHup:
+		// 终止类信号: 进程退出置 dead, CPU 清零
+		s.procs[i].State = StateDead
+		s.procs[i].CPU = 0
+	case SigStop:
+		s.procs[i].State = StateStop
+	case SigCont:
+		s.procs[i].State = StateRun
+	default:
+		return fmt.Errorf("不支持的信号 %s", sig)
+	}
+	return nil
+}
+
+func (s *MockSource) Renice(pid int, nice int) error {
+	if err := s.errs[pid]; err != nil {
+		return err
+	}
+	i := s.lookup(pid)
+	if i < 0 {
+		return fmt.Errorf("无此进程 PID %d", pid)
+	}
+	s.procs[i].NI = nice
+	return nil
 }
 
 var mockProcs = []Process{

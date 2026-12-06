@@ -248,7 +248,7 @@ func TestTreeViewCursorMoves(t *testing.T) {
 	}
 }
 
-type treeSource struct{}
+type treeSource struct{ noopActions }
 
 func (treeSource) List() ([]proc.Process, error) {
 	return treeProcs(), nil

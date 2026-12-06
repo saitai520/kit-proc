@@ -32,7 +32,22 @@ type Process struct {
 	Threads int       // 线程数
 }
 
+// Signal 可发送的信号名。
+type Signal string
+
+const (
+	SigTerm Signal = "SIGTERM"
+	SigKill Signal = "SIGKILL"
+	SigHup  Signal = "SIGHUP"
+	SigStop Signal = "SIGSTOP"
+	SigCont Signal = "SIGCONT"
+)
+
 // Source 进程数据源接口。真实系统采样实现留待后续 ticket (Task 7)。
 type Source interface {
 	List() ([]Process, error)
+	// Signal 向进程发送信号; 权限不足(EPERM)等失败返回错误。
+	Signal(pid int, sig Signal) error
+	// Renice 调整进程 nice 值(调用方负责校验 -20..19)。
+	Renice(pid int, nice int) error
 }
