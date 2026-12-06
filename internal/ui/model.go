@@ -455,13 +455,32 @@ func (m Model) footerLines() string {
 	return m.hintLine() + "\n" + m.footerLine()
 }
 
-// footerLine 页脚状态行: N 进程 · M 运行中 · 排序: <键>; 有消息时显示消息(3 秒超时恢复)。
+// filterStateLabel 状态过滤激活时页脚的中文短标签(原型 fchip 文案)。
+func filterStateLabel(s proc.State) string {
+	switch s {
+	case proc.StateRun:
+		return "运行中"
+	case proc.StateSleep:
+		return "睡眠"
+	case proc.StateWait:
+		return "不可中断"
+	case proc.StateStop:
+		return "已停止"
+	default:
+		return "僵尸"
+	}
+}
+
+// footerLine 页脚状态行: N 进程 · M 运行中 · 排序: <键>; 激活的用户/状态过滤
+// 以 chip 形态追加呈现(原型 fchip 按下态对应物); 有消息时显示消息(3 秒超时恢复);
+// 整行按终端宽截断, 不破坏高度预算。
 func (m Model) footerLine() string {
 	if m.msg != "" {
+		s := okMsgStyle.Render(m.msg)
 		if m.msgErr {
-			return dangerStyle.Render(m.msg)
+			s = dangerStyle.Render(m.msg)
 		}
-		return okMsgStyle.Render(m.msg)
+		return ansi.Truncate(s, m.lineWidth(), "…")
 	}
 	runs := 0
 	for _, p := range m.filtered {
@@ -474,10 +493,24 @@ func (m Model) footerLine() string {
 		dir = "↑"
 	}
 	s := fmt.Sprintf("%d 进程 · %d 运行中 · 排序: %s%s", len(m.filtered), runs, headers[m.opts.SortCol], dir)
+	if m.opts.User != "" {
+		s += " · 用户: " + m.opts.User
+	}
+	if m.opts.State != "" {
+		s += " · 状态: " + filterStateLabel(m.opts.State)
+	}
 	if n := m.markCount(); n > 0 {
 		s += fmt.Sprintf(" · %d 已标记", n)
 	}
-	return s
+	return ansi.Truncate(s, m.lineWidth(), "…")
+}
+
+// lineWidth 状态行可用宽: 终端宽; 零值(未 resize)不截断。
+func (m Model) lineWidth() int {
+	if m.width > 0 {
+		return m.width
+	}
+	return 1 << 30
 }
 
 // renderDropdown 用户过滤浮层(轻量自研, 不引 bubbles/list)。

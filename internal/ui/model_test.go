@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -8,6 +9,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/exp/teatest"
 	"kit-proc/internal/proc"
+	"kit-proc/internal/store"
 )
 
 type procStub struct{ noopActions }
@@ -427,6 +429,40 @@ func TestClearFiltersKey(t *testing.T) {
 	}
 	if len(m.filtered) != 4 {
 		t.Fatalf("清除后应显示全部 4 条, 实得 %d", len(m.filtered))
+	}
+}
+
+// Important-3 保真: 激活的用户/状态过滤在页脚状态行呈现(原型 fchip 按下态
+// 与用户按钮标签的 TUI 对应物), 未激活不显示; 宽度受限时截断不破坏高度预算。
+func TestActiveFilterShownInFooter(t *testing.T) {
+	m := New(twoUserStub{})
+	m = applyMsg(m, tea.WindowSizeMsg{Width: 120, Height: 30})
+	if strings.Contains(m.footerLine(), "用户:") {
+		t.Error("未激活过滤不应显示用户 chip")
+	}
+	m.opts.User = "root"
+	m.opts.State = proc.StateRun
+	out := m.footerLine()
+	if !strings.Contains(out, "用户: root") || !strings.Contains(out, "状态: 运行中") {
+		t.Errorf("激活过滤应在页脚呈现: %q", out)
+	}
+	// 宽度受限截断
+	m.width = 20
+	if w := VisibleWidth(m.footerLine()); w > 20 {
+		t.Errorf("页脚过滤呈现应按终端宽截断, 宽 %d 超 20", w)
+	}
+}
+
+// Important-3 保真: 持久化恢复的用户/状态过滤同样在页脚可见。
+func TestRestoredFilterShownInFooter(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "ui-state.json")
+	if err := store.Save(path, store.UIState{SortCol: 4, User: "root", State: "sleep", PID: -1}); err != nil {
+		t.Fatal(err)
+	}
+	m := newWithStore(twoUserStub{}, path)
+	out := m.footerLine()
+	if !strings.Contains(out, "用户: root") || !strings.Contains(out, "状态: 睡眠") {
+		t.Errorf("恢复持久化过滤后页脚应呈现: %q", out)
 	}
 }
 
