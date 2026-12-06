@@ -1,28 +1,27 @@
-// kit-proc 终端进程查看器入口。
+// kit-proc Wails GUI 入口。
 package main
 
 import (
-	"flag"
-	"fmt"
-	"os"
+	"embed"
 
-	tea "github.com/charmbracelet/bubbletea"
-
-	"kit-proc/internal/proc"
-	"kit-proc/internal/ui"
+	"github.com/wailsapp/wails/v2"
+	"github.com/wailsapp/wails/v2/pkg/options"
+	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
 )
 
-func main() {
-	mock := flag.Bool("mock", false, "使用模拟数据源(测试/演示用)")
-	flag.Parse()
+//go:embed all:frontend/dist
+var assets embed.FS
 
-	var source proc.Source = proc.NewPSSource()
-	if *mock {
-		source = proc.NewMockSource()
-	}
-	m := ui.New(source)
-	if _, err := tea.NewProgram(m).Run(); err != nil {
-		fmt.Fprintln(os.Stderr, "运行失败:", err)
-		os.Exit(1)
+func main() {
+	err := wails.Run(&options.App{
+		Title:            "kit-proc · 用户进程管理",
+		Width:            1280,
+		Height:           800,
+		AssetServer:      &assetserver.Options{Assets: assets},
+		BackgroundColour: &options.RGBA{R: 0x0b, G: 0x0f, B: 0x14, A: 255},
+		Bind:             []interface{}{NewApp()},
+	})
+	if err != nil {
+		println("错误:", err.Error())
 	}
 }
