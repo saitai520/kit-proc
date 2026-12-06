@@ -523,6 +523,27 @@ let procs=BASE.map((r,i)=>({
 /* ===== state ===== */
 let selPid=null, sortKey="cpu", sortDir=-1, filterQ="", filterUser="all", filterState="all";
 let marked=new Set(), killTargets=[], killSig="SIGTERM", view="list", lastSel=null;
+
+/* ===== UI state memory (localStorage) ===== */
+const UI_KEY="kit-proc-ui";
+const SORT_KEYS={pid:1,user:1,state:1,ni:1,cpu:1,mem:1,port:1,res:1,time:1,cmd:1};
+function saveUI(){
+  try{localStorage.setItem(UI_KEY,JSON.stringify({view,sortKey,sortDir,filterQ,filterUser,filterState,selPid}))}catch(e){}
+}
+function loadUI(){
+  try{
+    const s=JSON.parse(localStorage.getItem(UI_KEY)||"null");
+    if(!s)return;
+    if(s.view==="tree"||s.view==="list")view=s.view;
+    if(SORT_KEYS[s.sortKey])sortKey=s.sortKey;
+    if(s.sortDir===1||s.sortDir===-1)sortDir=s.sortDir;
+    if(typeof s.filterQ==="string")filterQ=s.filterQ;
+    if(typeof s.filterUser==="string")filterUser=s.filterUser;
+    if(STATE_TXT[s.filterState])filterState=s.filterState;
+    if(Number.isInteger(s.selPid))selPid=s.selPid;
+  }catch(e){}
+}
+loadUI();
 const $=id=>document.getElementById(id);
 const fmtTime=s=>{const h=Math.floor(s/3600),m=Math.floor(s%3600/60);return h+":"+String(m).padStart(2,"0")};
 const fmtRes=b=>b>=1048576?(b/1048576).toFixed(1)+"G":(b/1024).toFixed(1)+"M";
@@ -749,7 +770,7 @@ $("user-dd").addEventListener("click",e=>{
   filterUser=b.dataset.user;
   $("user-btn-label").textContent=filterUser==="all"?"全部用户":filterUser;
   $("user-dd").hidden=true;$("user-btn").setAttribute("aria-expanded","false");
-  render();
+  saveUI();render();
 });
 document.addEventListener("click",e=>{
   if(!e.target.closest("#user-dd")&&!e.target.closest("#user-btn")){
@@ -762,24 +783,24 @@ document.querySelectorAll(".tab").forEach(t=>t.addEventListener("click",()=>{
   document.querySelectorAll(".tab").forEach(x=>{x.setAttribute("aria-selected","false");x.tabIndex=-1});
   t.setAttribute("aria-selected","true");t.tabIndex=0;
   view=t.id==="tab-tree"?"tree":"list";
-  render();
+  saveUI();render();
 }));
 document.querySelectorAll("th.sortable").forEach(th=>th.addEventListener("click",()=>{
   const k=th.dataset.sort;
   if(sortKey===k)sortDir=-sortDir;else{sortKey=k;sortDir=(k==="cpu"||k==="mem"||k==="res"||k==="time")?-1:1}
-  render();
+  saveUI();render();
 }));
 document.querySelectorAll(".fchip").forEach(c=>c.addEventListener("click",()=>{
   document.querySelectorAll(".fchip").forEach(x=>x.setAttribute("aria-pressed","false"));
   c.setAttribute("aria-pressed","true");
-  filterState=c.dataset.state;render();
+  filterState=c.dataset.state;saveUI();render();
 }));
-$("search").addEventListener("input",e=>{filterQ=e.target.value.trim();render()});
+$("search").addEventListener("input",e=>{filterQ=e.target.value.trim();saveUI();render()});
 $("clear-filter").addEventListener("click",()=>{
   filterQ="";$("search").value="";filterUser="all";filterState="all";
   $("user-btn-label").textContent="全部用户";
   document.querySelectorAll(".fchip").forEach(x=>x.setAttribute("aria-pressed",String(x.dataset.state==="all")));
-  render();
+  saveUI();render();
 });
 $("refresh-btn").addEventListener("click",()=>{tick();toast("已刷新进程数据")});
 $("help-btn").addEventListener("click",()=>openModal("help-modal"));
@@ -787,13 +808,13 @@ $("help-close").addEventListener("click",()=>closeModal("help-modal"));
 
 $("proc-body").addEventListener("click",e=>{
   const tr=e.target.closest("tr");if(!tr)return;
-  selPid=Number(tr.dataset.pid);lastSel=selPid;render();
+  selPid=Number(tr.dataset.pid);lastSel=selPid;saveUI();render();
 });
 $("tree").addEventListener("click",e=>{
   const n=e.target.closest(".tnode");if(!n)return;
-  selPid=Number(n.dataset.pid);lastSel=selPid;dtab="overview";render();
+  selPid=Number(n.dataset.pid);lastSel=selPid;dtab="overview";saveUI();render();
 });
-$("d-close").addEventListener("click",()=>{selPid=null;render()});
+$("d-close").addEventListener("click",()=>{selPid=null;saveUI();render()});
 
 document.querySelectorAll(".d-tab").forEach(t=>t.addEventListener("click",()=>{
   document.querySelectorAll(".d-tab").forEach(x=>x.setAttribute("aria-selected","false"));
@@ -861,18 +882,18 @@ document.addEventListener("keydown",e=>{
   if(e.key==="ArrowDown"||e.key==="ArrowUp"){
     e.preventDefault();
     const n=e.key==="ArrowDown"?Math.min(rows.length-1,idx+1):Math.max(0,idx-1);
-    selPid=rows[Math.max(0,n)].pid;lastSel=selPid;render();
+    selPid=rows[Math.max(0,n)].pid;lastSel=selPid;saveUI();render();
     const tr=document.querySelector('tr[data-pid="'+selPid+'"]');
     if(tr)tr.focus();
     return;
   }
   if(e.key==="Enter"&&idx>=0){
     if(selPid===rows[idx].pid){selPid=null}else{selPid=rows[idx].pid;dtab="overview"}
-    render();return;
+    saveUI();render();return;
   }
   if(e.key==="Enter"&&idx<0&&lastSel&&rows.some(p=>p.pid===lastSel)){
     /* reopen the last selection without re-navigating */
-    selPid=lastSel;dtab="overview";render();return;
+    selPid=lastSel;dtab="overview";saveUI();render();return;
   }
   if(e.key===" "&&idx>=0){
     e.preventDefault();
@@ -907,6 +928,15 @@ function tick(){
   render();
 }
 setInterval(tick,2000);
+/* restore UI chrome from remembered state before first render */
+document.getElementById("search").value=filterQ;
+$("user-btn-label").textContent=filterUser==="all"?"全部用户":filterUser;
+document.querySelectorAll(".fchip").forEach(x=>x.setAttribute("aria-pressed",String(x.dataset.state===filterState)));
+if(view==="tree"){
+  document.querySelectorAll(".tab").forEach(x=>{x.setAttribute("aria-selected","false");x.tabIndex=-1});
+  const t=document.getElementById("tab-tree");
+  t.setAttribute("aria-selected","true");t.tabIndex=0;
+}
 tick();
 </script>
 </body>
