@@ -1,0 +1,6 @@
+USER     PID  PPID  %CPU PRI NI   VSZ   RSS WCHAN  TTY  STIME  PIDS UTIME
+explore  601   401  12.6  31  5  4021  5000 -      s004  08:30   120   45
+
+explore  601   401   0.0  31  5  4021  5000 -      s004  08:30    88   12
+explore  601   401   0.0  31  5  4021  5000 -      s004  08:30     3    1
+

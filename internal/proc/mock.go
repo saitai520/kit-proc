@@ -93,6 +93,31 @@ func (s *MockSource) Renice(pid int, nice int) error {
 	return nil
 }
 
+// Detail 返回确定性详情文本; 错误复用 SetError 按 pid 注入, 未知 pid/类别返回错误。
+func (s *MockSource) Detail(pid int, kind DetailKind) (string, error) {
+	if err := s.errs[pid]; err != nil {
+		return "", err
+	}
+	i := s.lookup(pid)
+	if i < 0 {
+		return "", fmt.Errorf("无此进程 PID %d", pid)
+	}
+	p := s.procs[i]
+	switch kind {
+	case DetailThreads:
+		return fmt.Sprintf("线程: %d\nTID     状态\n%d:1    sleep\n%d:2    run\n%d:3    run", p.Threads, p.PID, p.PID, p.PID), nil
+	case DetailFds:
+		return fmt.Sprintf("FD   TYPE  NAME\n0u   CHR   /dev/ttys%03d\n4r   REG   /etc/hosts", p.PID%1000), nil
+	case DetailConns:
+		if p.Port == 0 {
+			return "无网络连接", nil
+		}
+		return fmt.Sprintf("连接: 1\nFD   TYPE  NAME\n4u   TCP   *:%d (LISTEN)", p.Port), nil
+	default:
+		return "", fmt.Errorf("未知详情类别 %q", kind)
+	}
+}
+
 var mockProcs = []Process{
 	{PID: 1, PPID: 0, User: "root", State: StateRun, NI: -20, CPU: 0.0, Mem: 0.1, Res: 15200, CPUTime: 65432, Cmd: "/sbin/launchd"},
 	{PID: 88, PPID: 1, User: "root", State: StateSleep, NI: 0, CPU: 0.0, Mem: 0.2, Res: 24300, CPUTime: 9821, Cmd: "/usr/libexec/logd"},

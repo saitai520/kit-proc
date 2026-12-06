@@ -43,6 +43,10 @@ type Model struct {
 	msg        string
 	msgErr     bool
 	msgGen     int
+	// Ticket 07: 详情深分页(线程/fd/网络) — 缓存按 (pid,kind), pid 变化即失效
+	detailPID int
+	tab       int
+	dcache    map[detailKey]detailEntry
 }
 
 // New 初始化模型并加载一次数据源。加载失败时 procs/filtered 为空。
@@ -110,7 +114,13 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case refreshMsg:
 		m.reload()
 		m.applyFilter()
+		m.syncDetail() // 选中 pid 变化(含被终止)即失效深分页缓存
 		return m, refreshTick()
+	case detailMsg:
+		key := detailKey{msg.pid, msg.kind}
+		if e, ok := m.dcache[key]; ok && e.loading {
+			m.dcache[key] = detailEntry{text: msg.text, err: msg.err}
+		}
 	case msgTimeoutMsg:
 		if msg.gen == m.msgGen {
 			m.msg = ""
@@ -133,6 +143,14 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.searchFocus {
 			return m.handleSearchKeys(msg), nil
 		}
+		// Ticket 07: 详情面板内 h/l 切换深分页(懒加载, 不阻塞刷新循环)
+		if m.detailOpen && (k == "h" || k == "l") {
+			d := -1
+			if k == "l" {
+				d = 1
+			}
+			return m.switchDetailTab(d)
+		}
 		// SIGSTOP/SIGCONT 快捷键(需返回消息定时命令, 在 Update 层路由)
 		if k == "p" {
 			return m.sendSignal(proc.SigStop)
@@ -140,7 +158,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if k == "r" {
 			return m.sendSignal(proc.SigCont)
 		}
-		return m.handleKeys(msg), nil
+		// Ticket 07: 光标移动/开面板等按键后同步详情缓存(pid 变化即失效)
+		next := m.handleKeys(msg)
+		next.syncDetail()
+		return next, nil
 	}
 	return m, nil
 }

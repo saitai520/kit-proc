@@ -43,11 +43,23 @@ const (
 	SigCont Signal = "SIGCONT"
 )
 
-// Source 进程数据源接口。真实系统采样实现留待后续 ticket (Task 7)。
+// Source 进程数据源接口。
 type Source interface {
 	List() ([]Process, error)
 	// Signal 向进程发送信号; 权限不足(EPERM)等失败返回错误。
 	Signal(pid int, sig Signal) error
 	// Renice 调整进程 nice 值(调用方负责校验 -20..19)。
 	Renice(pid int, nice int) error
+	// Detail 查询深分页详情(线程/文件描述符/网络), 返回预格式化文本;
+	// 慢源(lsof 等)由实现方自行限时, 失败(权限/超时/无此进程)返回错误。
+	Detail(pid int, kind DetailKind) (string, error)
 }
+
+// DetailKind 深分页详情类别。
+type DetailKind string
+
+const (
+	DetailThreads DetailKind = "threads"
+	DetailFds     DetailKind = "fds"
+	DetailConns   DetailKind = "conns"
+)
