@@ -11,6 +11,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 	"kit-proc/internal/proc"
+	"kit-proc/internal/store"
 )
 
 // headers 十列表头, 与原型一致。
@@ -54,14 +55,15 @@ type Model struct {
 	helpOpen bool
 	stats    proc.SystemStats
 	statsOK  bool
+	// Ticket 09: UI 记忆状态文件路径, 空 = 未启用(路径不可用降级)
+	storePath string
 }
 
-// New 初始化模型并加载一次数据源。加载失败时 procs/filtered 为空。
+// New 初始化模型并加载一次数据源; 装载时恢复上次 UI 记忆。
+// 状态路径不可用时静默降级为不记忆。加载失败时 procs/filtered 为空。
 func New(source proc.Source) Model {
-	m := Model{source: source, opts: ViewOptions{SortCol: 4, SortAsc: false}} // 默认 CPU 降序
-	m.reload()
-	m.applyFilter()
-	return m
+	p, _ := store.Path()
+	return newWithStore(source, p)
 }
 
 func (m *Model) reload() {
@@ -195,13 +197,16 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m.withMsgf(false, "已手动刷新")
 		}
 		if !m.dropOpen && !m.searchFocus && (k == "q" || k == "ctrl+c") {
+			m.persist() // debounce 未到期即退出, 同步落盘防丢
 			return m, tea.Quit
 		}
 		if m.dropOpen {
-			return m.handleDropKeys(msg), nil
+			next := m.handleDropKeys(msg)
+			return next, next.saveIfChanged(m.uiState())
 		}
 		if m.searchFocus {
-			return m.handleSearchKeys(msg), nil
+			next := m.handleSearchKeys(msg)
+			return next, next.saveIfChanged(m.uiState())
 		}
 		// Ticket 07: 详情面板内 h/l 切换深分页(懒加载, 不阻塞刷新循环)
 		if m.detailOpen && (k == "h" || k == "l") {
@@ -218,10 +223,13 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if k == "r" {
 			return m.sendSignal(proc.SigCont)
 		}
-		// Ticket 07: 光标移动/开面板等按键后同步详情缓存(pid 变化即失效)
+		// Ticket 07: 光标移动/排序/过滤等按键后同步详情缓存; 记忆变更时安排保存
 		next := m.handleKeys(msg)
 		next.syncDetail()
-		return next, nil
+		return next, next.saveIfChanged(m.uiState())
+	case saveTickMsg:
+		m.persist()
+		return m, nil
 	}
 	return m, nil
 }
