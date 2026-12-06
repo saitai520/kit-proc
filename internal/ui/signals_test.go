@@ -23,6 +23,13 @@ func (noopActions) Ports() (map[int][]int, error) {
 	return nil, nil
 }
 
+// SystemStats 默认返回裁定示例值, 统计条测试可复现。
+func (noopActions) SystemStats() (proc.SystemStats, error) {
+	return proc.SystemStats{CPU: 42.1, Mem: 61.3, Swap: 12.4,
+		Load1: 1.20, Load5: 1.00, Load15: 0.80,
+		Uptime: 3*time.Hour + 12*time.Minute}, nil
+}
+
 // actionStub 可变数据源: 记录 Signal/Renice 调用, 可注入失败。
 type actionStub struct {
 	noopActions

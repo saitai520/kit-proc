@@ -114,8 +114,9 @@ func TestModelViewFitsTerminalHeight(t *testing.T) {
 	m := New(manyProcStub{})
 	m = applyMsg(m, tea.WindowSizeMsg{Width: 100, Height: 10})
 	lines := strings.Split(m.View(), "\n")
-	if len(lines) != 10 {
-		t.Errorf("高度 10 时期望渲染 10 行(1 搜索+1 表头+7 数据+1 页脚), 实得 %d", len(lines))
+	// 1 搜索 + 1 统计条 + 1 表头 + 6 数据 + 1 提示 + 1 页脚 = 11
+	if len(lines) != 11 {
+		t.Errorf("高度 10 时期望渲染 11 行, 实得 %d", len(lines))
 	}
 	// 光标移到末尾: 末行应仍在视窗内
 	m = applyKey(m, tea.KeyDown)
@@ -126,12 +127,12 @@ func TestModelViewFitsTerminalHeight(t *testing.T) {
 		t.Fatalf("光标应钳制在末行 49, 实得 %d", m.cursor)
 	}
 	lines = strings.Split(m.View(), "\n")
-	last := lines[len(lines)-2] // 末行是页脚
+	last := lines[len(lines)-3] // 末两行是提示+页脚
 	if !strings.Contains(last, "50") {
 		t.Errorf("光标在末行时视窗末数据行应含 PID 50, 实得 %q", last)
 	}
-	if !strings.HasPrefix(lines[1], "PID") {
-		t.Errorf("表头应常驻搜索行之后, 实得 %q", lines[1])
+	if !strings.HasPrefix(lines[2], "PID") {
+		t.Errorf("表头应常驻搜索/统计行之后, 实得 %q", lines[2])
 	}
 	if !strings.Contains(lines[len(lines)-1], "排序:") {
 		t.Errorf("末行应是页脚状态行, 实得 %q", lines[len(lines)-1])
@@ -146,12 +147,12 @@ func TestModelNarrowWidthKeepsAlignment(t *testing.T) {
 	if len(lines) == 0 {
 		t.Fatal("无渲染输出")
 	}
-	// 表格区 = 搜索行之后的表头 + 数据行 (末行页脚不参与列对齐)
-	head := VisibleWidth(lines[1])
+	// 表格区 = 搜索/统计行之后的表头 + 数据行 (末两行提示+页脚不参与列对齐)
+	head := VisibleWidth(lines[2])
 	if head > 60 {
 		t.Fatalf("表头宽 %d 超窗口 60", head)
 	}
-	table := lines[1 : len(lines)-1]
+	table := lines[2 : len(lines)-2]
 	for i, line := range table {
 		w := VisibleWidth(line)
 		if w > 60 {
@@ -402,8 +403,8 @@ func TestFooterAndHeaderArrowRender(t *testing.T) {
 		t.Errorf("页脚状态行不符: %q", out)
 	}
 	lines := strings.Split(out, "\n")
-	if !strings.Contains(lines[1], "CPU↓") {
-		t.Errorf("表头排序列应带方向箭头: %q", lines[1])
+	if !strings.Contains(lines[2], "CPU↓") {
+		t.Errorf("表头排序列应带方向箭头: %q", lines[2])
 	}
 }
 

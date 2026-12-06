@@ -32,3 +32,14 @@ var (
 	okMsgStyle  = lipgloss.NewStyle().Foreground(lipgloss.Color("82"))
 	accentStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("51")) // 标记标识
 )
+
+// levelStyles 占用率分档样式(与 levelOf 一一对应): 正常绿 / 偏高黄 / 危险红。
+// 色彩降级由 lipgloss/termenv 按 profile 自动映射, Ascii 档输出无转义。
+var levelStyles = [3]lipgloss.Style{
+	lipgloss.NewStyle().Foreground(lipgloss.Color("82")),
+	lipgloss.NewStyle().Foreground(lipgloss.Color("220")),
+	lipgloss.NewStyle().Foreground(lipgloss.Color("196")),
+}
+
+// hintStyle 页脚按键提示的键位部分(高亮)。
+var hintStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("8"))

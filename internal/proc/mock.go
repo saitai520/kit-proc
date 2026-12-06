@@ -93,6 +93,15 @@ func (s *MockSource) Renice(pid int, nice int) error {
 	return nil
 }
 
+// SystemStats 返回确定性的资源统计(裁定示例值), 供 UI 测试与演示。
+func (s *MockSource) SystemStats() (SystemStats, error) {
+	return SystemStats{
+		CPU: 42.1, Mem: 61.3, Swap: 12.4,
+		Load1: 1.20, Load5: 1.00, Load15: 0.80,
+		Uptime: 3*time.Hour + 12*time.Minute,
+	}, nil
+}
+
 // Detail 返回确定性详情文本; 错误复用 SetError 按 pid 注入, 未知 pid/类别返回错误。
 func (s *MockSource) Detail(pid int, kind DetailKind) (string, error) {
 	if err := s.errs[pid]; err != nil {

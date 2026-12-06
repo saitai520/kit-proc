@@ -176,10 +176,10 @@ func TestTreeViewRenderRowsAndCursor(t *testing.T) {
 	}
 	// 光标在行 index 1 (PID 1 launchd): 该行高亮, 相邻行不高亮
 	lines := strings.Split(out, "\n")
-	if !strings.Contains(lines[2], "\x1b[48;") {
-		t.Errorf("光标行应含背景色高亮: %q", lines[2])
+	if !strings.Contains(lines[3], "\x1b[48;") {
+		t.Errorf("光标行应含背景色高亮: %q", lines[3])
 	}
-	if strings.Contains(lines[1], "\x1b[48;") || strings.Contains(lines[3], "\x1b[48;") {
+	if strings.Contains(lines[2], "\x1b[48;") || strings.Contains(lines[4], "\x1b[48;") {
 		t.Errorf("非光标行不应高亮: %q", out)
 	}
 }
