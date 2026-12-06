@@ -22,13 +22,13 @@ func isQuitCmd(t *testing.T, cmd tea.Cmd) bool {
 // TestCtrlCQuitsFromAnyState 任何模态/浮层/搜索聚焦/下拉状态下 ctrl+c 均直通退出。
 func TestCtrlCQuitsFromAnyState(t *testing.T) {
 	cases := map[string]func(m Model) Model{
-		"列表态":     func(m Model) Model { return m },
-		"详情面板":   func(m Model) Model { m.detailOpen = true; return m },
-		"信号弹窗":   func(m Model) Model { m.sigOpen = true; return m },
+		"列表态":      func(m Model) Model { return m },
+		"详情面板":     func(m Model) Model { m.detailOpen = true; return m },
+		"信号弹窗":     func(m Model) Model { m.sigOpen = true; return m },
 		"renice弹窗": func(m Model) Model { m.reniceOpen = true; return m },
-		"帮助浮层":   func(m Model) Model { m.helpOpen = true; return m },
-		"搜索聚焦":   func(m Model) Model { m.searchFocus = true; return m },
-		"用户下拉":   func(m Model) Model { m.dropOpen = true; return m },
+		"帮助浮层":     func(m Model) Model { m.helpOpen = true; return m },
+		"搜索聚焦":     func(m Model) Model { m.searchFocus = true; return m },
+		"用户下拉":     func(m Model) Model { m.dropOpen = true; return m },
 	}
 	for name, open := range cases {
 		t.Run(name, func(t *testing.T) {
