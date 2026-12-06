@@ -27,8 +27,8 @@
   --sz-icon:14px;--sz-icon-lg:16px;--sz-icon-xl:24px;
   --sz-dot:6px;--sz-bar:4px;
   --w-stat:110px;--w-meter-min:60px;--w-cpubar:48px;
-  --w-search:180px;--w-search-sm:120px;
-  --w-detail:360px;--w-detail-mid:480px;--w-modal:440px;--w-kv-label:96px;--w-port:96px;
+  --w-search:260px;--w-search-sm:120px;--w-search-max:520px;
+  --w-detail:360px;--w-detail-mid:480px;--w-modal:440px;--w-kv-label:96px;
   --pad-search-icon:28px;
   --shadow-1:0 8px 24px color-mix(in srgb,var(--c-bg-0) 60%,transparent);
   --shadow-2:0 16px 48px color-mix(in srgb,var(--c-bg-0) 70%,transparent);
@@ -82,17 +82,23 @@ svg{width:var(--sz-icon);height:var(--sz-icon);stroke:currentColor;fill:none;str
 }
 .tab:hover{color:var(--fg);background:var(--surface-2)}
 .tab[aria-selected="true"]{color:var(--accent);background:var(--surface-2)}
-.hdr-actions{display:flex;gap:var(--sp-2);margin-left:auto;align-items:center;flex-wrap:wrap;min-width:0}
-.search{position:relative;display:flex;align-items:center;flex:1;min-width:var(--w-search-sm)}
+.hdr-actions{display:flex;gap:var(--sp-2);margin-left:auto;align-items:center;flex-wrap:wrap;min-width:0;flex:1 1 0;justify-content:flex-end}
+.search{position:relative;display:flex;align-items:center;flex:1 1 var(--w-search);min-width:var(--w-search-sm);max-width:var(--w-search-max)}
 .search svg{position:absolute;left:var(--sp-2);color:var(--fg-mute);pointer-events:none}
 .search input{
-  background:var(--surface-2);border:1px solid var(--border-soft);
-  border-radius:var(--r-1);padding:var(--sp-1) var(--sp-2) var(--sp-1) var(--pad-search-icon);
-  color:var(--fg-strong);min-width:var(--w-search);transition:border-color var(--t-fast) var(--ease);
+  width:100%;background:var(--surface-2);border:1px solid var(--border);
+  border-radius:var(--r-1);padding:var(--sp-1) var(--pad-search-icon);
+  color:var(--fg-strong);transition:border-color var(--t-fast) var(--ease);
 }
 .search input::placeholder{color:var(--fg-mute)}
-.search input:hover{border-color:var(--border)}
+.search input:hover{border-color:var(--fg-mute)}
 .search input:focus-visible{border-color:var(--accent);box-shadow:none;outline:none}
+.s-hint{
+  position:absolute;right:var(--sp-2);color:var(--fg-mute);
+  font-size:var(--fs-xs);border:1px solid var(--border);border-radius:var(--r-1);
+  padding:0 var(--sp-1);pointer-events:none;background:var(--surface);
+}
+.search:focus-within .s-hint,.search input:not(:placeholder-shown)+.s-hint{display:none}
 .btn{
   display:inline-flex;align-items:center;gap:var(--sp-2);
   padding:var(--sp-1) var(--sp-2);
@@ -147,16 +153,6 @@ svg{width:var(--sz-icon);height:var(--sz-icon);stroke:currentColor;fill:none;str
 .fchip[aria-pressed="true"]{color:var(--accent);border-color:var(--accent);background:var(--surface-2)}
 .count{margin-left:auto;color:var(--fg-mute);font-size:var(--fs-sm)}
 .count b{color:var(--fg-strong)}
-.pinput{
-  background:var(--surface-2);border:1px solid var(--border-soft);
-  border-radius:var(--r-1);padding:var(--sp-0) var(--sp-2);
-  color:var(--fg-strong);width:var(--w-port);
-  transition:border-color var(--t-fast) var(--ease);
-}
-.pinput::placeholder{color:var(--fg-mute)}
-.pinput:hover{border-color:var(--border)}
-.pinput:focus-visible{border-color:var(--accent);box-shadow:none;outline:none}
-.pinput.invalid{border-color:var(--action-destructive)}
 
 /* ===== main ===== */
 .main{flex:1;display:flex;min-height:0}
@@ -293,7 +289,8 @@ td.cmd{color:var(--fg-strong)}
   <div class="hdr-actions">
     <div class="search">
       <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-      <input id="search" type="search" placeholder="过滤 PID / 用户 / 命令" aria-label="过滤进程">
+      <input id="search" type="search" placeholder="搜索 PID / 用户 / 命令 / 端口" aria-label="搜索进程(支持 PID、用户、命令、端口)">
+      <span class="s-hint" aria-hidden="true">/</span>
     </div>
     <div style="position:relative">
       <button class="btn chipbtn" id="user-btn" aria-expanded="false" aria-haspopup="listbox">
@@ -328,8 +325,6 @@ td.cmd{color:var(--fg-strong)}
   <button class="fchip" data-state="wait" aria-pressed="false">不可中断</button>
   <button class="fchip" data-state="stop" aria-pressed="false">已停止</button>
   <button class="fchip" data-state="dead" aria-pressed="false">僵尸</button>
-  <span class="flabel">端口:</span>
-  <input class="pinput" id="port-filter" type="text" inputmode="numeric" placeholder="如 5432" aria-label="按端口过滤">
   <span class="count" id="count" aria-live="polite"></span>
 </div>
 
@@ -526,7 +521,7 @@ let procs=BASE.map((r,i)=>({
 }));
 
 /* ===== state ===== */
-let selPid=null, sortKey="cpu", sortDir=-1, filterQ="", filterUser="all", filterState="all", filterPort="";
+let selPid=null, sortKey="cpu", sortDir=-1, filterQ="", filterUser="all", filterState="all";
 let marked=new Set(), killTargets=[], killSig="SIGTERM", view="list", lastSel=null;
 const $=id=>document.getElementById(id);
 const fmtTime=s=>{const h=Math.floor(s/3600),m=Math.floor(s%3600/60);return h+":"+String(m).padStart(2,"0")};
@@ -550,12 +545,10 @@ function toast(msg,ok=true){
 /* ===== render ===== */
 function sortedFiltered(){
   const q=filterQ.toLowerCase();
-  const pq=filterPort.trim();
   return procs.filter(p=>{
     if(filterUser!=="all"&&p.user!==filterUser)return false;
     if(filterState!=="all"&&p.state!==filterState)return false;
     if(q&&!(String(p.pid).includes(q)||p.user.includes(q)||p.cmd.toLowerCase().includes(q)||(p.port!=null&&String(p.port).includes(q))))return false;
-    if(pq&&!(p.port!=null&&String(p.port).includes(pq)))return false;
     return true;
   }).sort((a,b)=>{
     const va=a[sortKey],vb=b[sortKey];
@@ -782,15 +775,8 @@ document.querySelectorAll(".fchip").forEach(c=>c.addEventListener("click",()=>{
   filterState=c.dataset.state;render();
 }));
 $("search").addEventListener("input",e=>{filterQ=e.target.value.trim();render()});
-$("port-filter").addEventListener("input",e=>{
-  const v=e.target.value.trim();
-  e.target.classList.toggle("invalid",v!==""&&!/^\d*$/.test(v));
-  filterPort=/^\d*$/.test(v)?v:"";
-  render();
-});
 $("clear-filter").addEventListener("click",()=>{
-  filterQ="";$("search").value="";filterUser="all";filterState="all";filterPort="";
-  $("port-filter").value="";$("port-filter").classList.remove("invalid");
+  filterQ="";$("search").value="";filterUser="all";filterState="all";
   $("user-btn-label").textContent="全部用户";
   document.querySelectorAll(".fchip").forEach(x=>x.setAttribute("aria-pressed",String(x.dataset.state==="all")));
   render();
