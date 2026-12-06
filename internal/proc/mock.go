@@ -79,14 +79,19 @@ func (s *MockSource) Signal(pid int, sig Signal) error {
 		return fmt.Errorf("无此进程 PID %d", pid)
 	}
 	switch sig {
-	case SigTerm, SigKill, SigHup:
+	case SigTerm, SigKill:
 		// 终止类信号: 进程退出置 dead, CPU 清零
 		s.procs[i].State = StateDead
 		s.procs[i].CPU = 0
+	case SigHup:
+		// 原型 applySignal: SIGHUP 不改变状态(非终止类)
 	case SigStop:
 		s.procs[i].State = StateStop
 	case SigCont:
-		s.procs[i].State = StateRun
+		// 原型: SIGCONT 仅 stop→sleep, 其余态不变
+		if s.procs[i].State == StateStop {
+			s.procs[i].State = StateSleep
+		}
 	default:
 		return fmt.Errorf("不支持的信号 %s", sig)
 	}

@@ -378,6 +378,46 @@ func TestReniceDialogKeyScoping(t *testing.T) {
 	}
 }
 
+// Important-6 保真: 终止类信号确认成功后关闭详情面板(原型 kill-confirm 置
+// selPid=null); mock 下被终止进程留在表中, 面板不会因进程消失自动关闭。
+func TestTerminatingSignalClosesDetailPanel(t *testing.T) {
+	for _, key := range []struct {
+		idx int
+		sig proc.Signal
+	}{{0, proc.SigTerm}, {1, proc.SigKill}} {
+		src := newActionStub()
+		m := New(src)
+		m = applyMsg(m, tea.WindowSizeMsg{Width: 120, Height: 30})
+		m = applyKey(m, tea.KeyEnter) // 详情面板开
+		m = typeStr(m, "k")
+		for i := 0; i < key.idx; i++ {
+			m = applyKey(m, tea.KeyDown)
+		}
+		m = update(m, tea.KeyMsg{Type: tea.KeyEnter})
+		if m.detailOpen {
+			t.Errorf("%s 成功后面板应关闭", key.sig)
+		}
+	}
+}
+
+// Important-5 保真: SIGHUP 不属于终止类信号 — 不清标记(原型仅 KILL/TERM 清 marked)。
+func TestSighupKeepsMarks(t *testing.T) {
+	src := newActionStub()
+	m := New(src)
+	m = applyMsg(m, tea.WindowSizeMsg{Width: 120, Height: 30})
+	m = typeStr(m, " ") // 标记 401
+	m = typeStr(m, "k")
+	m = applyKey(m, tea.KeyDown)
+	m = applyKey(m, tea.KeyDown) // SIGHUP
+	m = update(m, tea.KeyMsg{Type: tea.KeyEnter})
+	if strings.Join(src.sigs, ",") != "401:SIGHUP" {
+		t.Fatalf("应发送 401:SIGHUP, 实得 %v", src.sigs)
+	}
+	if m.markCount() != 1 {
+		t.Errorf("SIGHUP 不得清除标记, 实得 %d", m.markCount())
+	}
+}
+
 // --- 页脚消息 3 秒后恢复状态行 ---
 
 func TestFooterMessageRestoresAfterTimeout(t *testing.T) {

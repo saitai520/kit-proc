@@ -8,13 +8,10 @@ import (
 	"kit-proc/internal/proc"
 )
 
-// terminatingSig 终止类信号: 发送成功后清除该进程的标记。
+// terminatingSig 终止类信号(原型 kill-confirm 仅 KILL/TERM 清 marked/selPid):
+// 发送成功后清除该进程的标记并关闭详情面板。
 func terminatingSig(sig proc.Signal) bool {
-	switch sig {
-	case proc.SigTerm, proc.SigKill, proc.SigHup:
-		return true
-	}
-	return false
+	return sig == proc.SigTerm || sig == proc.SigKill
 }
 
 // resolveTargets 群发目标计算(纯函数): 标记集合优先, 仅保留仍存在于 procs 中的 pid

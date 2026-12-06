@@ -30,19 +30,22 @@ func TestMockSignalTermAndKillSetDead(t *testing.T) {
 	}
 }
 
-// SIGHUP 同为终止类信号, 发送后进程退出。
-func TestMockSignalHupSetsDead(t *testing.T) {
+// SIGHUP 不改变状态(原型 applySignal 只对 SIGKILL/SIGTERM 置 dead)。
+// 旧断言(SIGHUP 置 dead)作废: 原型语义裁定 SIGHUP 不属于终止类信号。
+func TestMockSignalHupKeepsState(t *testing.T) {
 	src := NewMockSource()
+	before, _ := src.List()
+	p0 := findByPID(t, before, 601)
 	if err := src.Signal(601, SigHup); err != nil {
 		t.Fatalf("SIGHUP 返回错误: %v", err)
 	}
 	procs, _ := src.List()
-	if p := findByPID(t, procs, 601); p.State != StateDead {
-		t.Errorf("SIGHUP 后期望 dead, 实得 %s", p.State)
+	if p := findByPID(t, procs, 601); p.State != p0.State {
+		t.Errorf("SIGHUP 不得改变状态, 期望 %s 实得 %s", p0.State, p.State)
 	}
 }
 
-// SIGSTOP/SIGCONT 切换进程状态。
+// SIGSTOP 置 stop; SIGCONT 仅 stop→sleep(原型: 其余态不变, 不直接置 run)。
 func TestMockSignalStopAndContToggleState(t *testing.T) {
 	src := NewMockSource()
 	if err := src.Signal(88, SigStop); err != nil {
@@ -56,8 +59,16 @@ func TestMockSignalStopAndContToggleState(t *testing.T) {
 		t.Fatalf("SIGCONT 返回错误: %v", err)
 	}
 	procs, _ = src.List()
-	if p := findByPID(t, procs, 88); p.State != StateRun {
-		t.Errorf("SIGCONT 后期望 run, 实得 %s", p.State)
+	if p := findByPID(t, procs, 88); p.State != StateSleep {
+		t.Errorf("SIGCONT 后期望 sleep, 实得 %s", p.State)
+	}
+	// 非 stop 态 SIGCONT 不变(sleep 保持 sleep)
+	if err := src.Signal(88, SigCont); err != nil {
+		t.Fatalf("SIGCONT 返回错误: %v", err)
+	}
+	procs, _ = src.List()
+	if p := findByPID(t, procs, 88); p.State != StateSleep {
+		t.Errorf("sleep 态 SIGCONT 应保持 sleep, 实得 %s", p.State)
 	}
 }
 

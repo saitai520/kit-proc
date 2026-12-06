@@ -127,6 +127,11 @@ func (m Model) sendSignal(sig proc.Signal) (tea.Model, tea.Cmd) {
 	}
 	m.reload()
 	m.applyPorts() // 含 applyFilter: 端口缓存回填, 与刷新路径一致(端口列不闪空)
+	// I6 保真: 终止类信号确认成功后关闭详情面板(原型 kill-confirm 置 selPid=null;
+	// mock 下被终止进程留在表中, 面板不会因进程消失而自动关闭)
+	if fails == 0 && terminatingSig(sig) {
+		m.detailOpen = false
+	}
 	if fails > 0 {
 		return m.withMsgf(true, "%s 失败 (%d/%d 个): %v", sig, fails, len(targets), failErr)
 	}
