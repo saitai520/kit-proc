@@ -17,12 +17,27 @@ const detailWidth = 34
 // detailStyle 面板样式: 圆角边框, Width 控制内容宽并自动折行(完整命令不截断)。
 var detailStyle = lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).Width(detailWidth - 2)
 
-// selected 光标当前指向的进程; 列表为空返回零值。
-func (m Model) selected() proc.Process {
-	if m.cursor >= 0 && m.cursor < len(m.filtered) {
-		return m.filtered[m.cursor]
+// currentRow 视图感知的当前行进程: 树视图下光标按 BuildTree DFS 行序索引,
+// 列表态按 filtered 序。selected/群发目标/详情/持久化统一走此入口,
+// 避免树视图光标高亮行与操作目标错位。无有效行返回 (零值, false)。
+func (m Model) currentRow() (proc.Process, bool) {
+	if m.view == 1 {
+		rows := m.treeRows()
+		if m.cursor >= 0 && m.cursor < len(rows) {
+			return rows[m.cursor].Proc, true
+		}
+		return proc.Process{}, false
 	}
-	return proc.Process{}
+	if m.cursor >= 0 && m.cursor < len(m.filtered) {
+		return m.filtered[m.cursor], true
+	}
+	return proc.Process{}, false
+}
+
+// selected 光标当前指向的进程; 无有效行返回零值。
+func (m Model) selected() proc.Process {
+	p, _ := m.currentRow()
+	return p
 }
 
 // detailLines 详情概览页纯文本行(不含完整命令), 供断言与渲染共用。

@@ -209,7 +209,7 @@ func TestTreeViewFilterThenRebuild(t *testing.T) {
 	}
 }
 
-// 1/2 切换视图且保留选中(PID 不变)。
+// 1/2 切换视图且保留选中(PID 不变); 树视图下光标按树行序, 高亮行即选中行。
 func TestViewSwitchKeepsSelection(t *testing.T) {
 	m := New(treeSource{})
 	m = applyKey(m, tea.KeyDown)
@@ -219,8 +219,8 @@ func TestViewSwitchKeepsSelection(t *testing.T) {
 	if m.view != 1 {
 		t.Fatalf("按 2 应切树视图, 实得 %d", m.view)
 	}
-	if m.filtered[m.cursor].PID != pid {
-		t.Fatalf("切视图后选中 PID 应保持 %d, 实得 %d", pid, m.filtered[m.cursor].PID)
+	if got := m.treeRows()[m.cursor].Proc.PID; got != pid {
+		t.Fatalf("切视图后选中 PID 应保持 %d, 实得 %d", pid, got)
 	}
 	m = typeStr(m, "1")
 	if m.view != 0 {

@@ -90,7 +90,7 @@ func (m Model) handleReniceKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			}
 		}
 		m.reload()
-		m.applyFilter()
+		m.applyPorts() // 含 applyFilter: 端口缓存回填, 与刷新路径一致(端口列不闪空)
 		label := m.targetLabel(len(targets))
 		if fails > 0 {
 			return m.withMsgf(true, "renice 失败 (%d/%d 个): %v", fails, len(targets), failErr)
@@ -126,7 +126,7 @@ func (m Model) sendSignal(sig proc.Signal) (tea.Model, tea.Cmd) {
 		}
 	}
 	m.reload()
-	m.applyFilter()
+	m.applyPorts() // 含 applyFilter: 端口缓存回填, 与刷新路径一致(端口列不闪空)
 	if fails > 0 {
 		return m.withMsgf(true, "%s 失败 (%d/%d 个): %v", sig, fails, len(targets), failErr)
 	}

@@ -19,8 +19,8 @@ type saveTickMsg struct{}
 // uiState 当期六态快照, 用于变更检测与写盘映射。
 func (m Model) uiState() store.UIState {
 	pid := -1
-	if m.cursor >= 0 && m.cursor < len(m.filtered) {
-		pid = m.filtered[m.cursor].PID
+	if p, ok := m.currentRow(); ok {
+		pid = p.PID
 	}
 	return store.UIState{
 		View:    m.view,
@@ -65,10 +65,7 @@ func (m *Model) applyState(st store.UIState) {
 	}
 	m.applyFilter()
 	if st.PID >= 0 {
-		i := slices.IndexFunc(m.filtered, func(p proc.Process) bool { return p.PID == st.PID })
-		if i >= 0 {
-			m.cursor = i
-		}
+		m.locateCursor(st.PID) // 视图感知定位(树视图按树行序)
 	}
 }
 

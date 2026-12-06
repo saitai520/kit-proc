@@ -3,13 +3,17 @@ package proc
 import (
 	"fmt"
 	"slices"
+	"sync"
 	"time"
 )
 
 // MockSource 固定 36 条模拟进程, 数据形态与 index.html 原型 BASE 数组一致
 // (数值不必逐值相同), 沿用原型的 PPID/PORT 映射。
 // 支持信号/renice 操作与按 PID 注入操作错误(EPERM 场景)。
+// mu 保护 procs/errs: Ports/Detail 在 tea.Cmd goroutine 执行,
+// Signal/Renice/reload 在 Update goroutine, mock 模式下真实并发。
 type MockSource struct {
+	mu    sync.Mutex
 	procs []Process
 	errs  map[int]error
 }
@@ -18,6 +22,8 @@ func NewMockSource() *MockSource { return &MockSource{} }
 
 // SetError 注入指定 PID 的操作错误, Signal/Renice 原样返回; 传 nil 清除。
 func (s *MockSource) SetError(pid int, err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if s.errs == nil {
 		s.errs = map[int]error{}
 	}
@@ -25,6 +31,7 @@ func (s *MockSource) SetError(pid int, err error) {
 }
 
 // init 首次访问时从静态数据初始化可变副本(启动时间/线程数确定性填充)。
+// 调用方须已持有 mu。
 func (s *MockSource) init() {
 	if s.procs != nil {
 		return
@@ -42,7 +49,7 @@ func (s *MockSource) init() {
 	}
 }
 
-// lookup 返回 pid 在可变副本中的下标, 不存在返回 -1。
+// lookup 返回 pid 在可变副本中的下标, 不存在返回 -1。调用方须已持有 mu。
 func (s *MockSource) lookup(pid int) int {
 	s.init()
 	for i := range s.procs {
@@ -54,11 +61,15 @@ func (s *MockSource) lookup(pid int) int {
 }
 
 func (s *MockSource) List() ([]Process, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.init()
 	return slices.Clone(s.procs), nil
 }
 
 func (s *MockSource) Signal(pid int, sig Signal) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if err := s.errs[pid]; err != nil {
 		return err
 	}
@@ -82,6 +93,8 @@ func (s *MockSource) Signal(pid int, sig Signal) error {
 }
 
 func (s *MockSource) Renice(pid int, nice int) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if err := s.errs[pid]; err != nil {
 		return err
 	}
@@ -104,6 +117,8 @@ func (s *MockSource) SystemStats() (SystemStats, error) {
 
 // Detail 返回确定性详情文本; 错误复用 SetError 按 pid 注入, 未知 pid/类别返回错误。
 func (s *MockSource) Detail(pid int, kind DetailKind) (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if err := s.errs[pid]; err != nil {
 		return "", err
 	}
@@ -129,6 +144,8 @@ func (s *MockSource) Detail(pid int, kind DetailKind) (string, error) {
 
 // Ports 模拟端口快照: 由静态数据的 Port 字段派生(pid → [port])。
 func (s *MockSource) Ports() (map[int][]int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.init()
 	ports := map[int][]int{}
 	for _, p := range s.procs {

@@ -25,6 +25,7 @@ type Model struct {
 	source      proc.Source
 	procs       []proc.Process
 	filtered    []proc.Process
+	loadErr     error // 最近一次 List 失败缓存(View 只读, 不再每帧同步采样)
 	opts        ViewOptions
 	cursor      int
 	view        int // 0=列表 1=树
@@ -74,9 +75,33 @@ func (m *Model) reload() {
 	procs, err := m.source.List()
 	if err != nil {
 		m.procs = nil
+		m.loadErr = err
 		return
 	}
 	m.procs = procs
+	m.loadErr = nil
+}
+
+// locateCursor 在当前视图的行序中定位 pid 并设置光标(树视图按树行序);
+// 找不到返回 false, 光标不变。
+func (m *Model) locateCursor(pid int) bool {
+	if pid < 0 {
+		return false
+	}
+	if m.view == 1 {
+		for i, r := range m.treeRows() {
+			if r.Proc.PID == pid {
+				m.cursor = i
+				return true
+			}
+		}
+		return false
+	}
+	if i := slices.IndexFunc(m.filtered, func(p proc.Process) bool { return p.PID == pid }); i >= 0 {
+		m.cursor = i
+		return true
+	}
+	return false
 }
 
 // applyPorts 端口快照回填: 取每进程首个监听端口写入 Port, 重算过滤。
@@ -93,10 +118,10 @@ func (m *Model) applyPorts() {
 // applyFilter 重算 filtered, 按 pid 保持选中(刷新后焦点不丢), 并钳制光标;
 // 任何过滤/排序变更或刷新后调用。选中进程从列表消失(如已终止)时关闭详情面板。
 func (m *Model) applyFilter() {
-	tracked := m.cursor >= 0 && m.cursor < len(m.filtered)
+	tracked := m.cursor >= 0
 	var pid int
-	if tracked {
-		pid = m.filtered[m.cursor].PID
+	if p, ok := m.currentRow(); ok {
+		pid, tracked = p.PID, true
 	}
 	m.filtered = FilterSort(m.procs, m.opts)
 	// 刷新后已消失进程的标记自动清除
@@ -108,8 +133,7 @@ func (m *Model) applyFilter() {
 		}
 	}
 	if tracked {
-		if i := slices.IndexFunc(m.filtered, func(p proc.Process) bool { return p.PID == pid }); i >= 0 {
-			m.cursor = i
+		if m.locateCursor(pid) {
 			return
 		}
 		m.detailOpen = false
@@ -259,11 +283,11 @@ func (m Model) handleKeys(msg tea.KeyMsg) Model {
 		}
 	case " ":
 		// Space 切换当前行标记(无行不响应)
-		if len(m.filtered) > 0 {
+		if p, ok := m.currentRow(); ok {
 			if m.marked == nil {
 				m.marked = map[int]bool{}
 			}
-			pid := m.filtered[m.cursor].PID
+			pid := p.PID
 			if m.marked[pid] {
 				delete(m.marked, pid)
 			} else {
@@ -312,23 +336,18 @@ func (m Model) handleKeys(msg tea.KeyMsg) Model {
 	return m
 }
 
-// switchView 切换列表/树视图, 保持当前选中进程(PID)不变。
+// switchView 切换列表/树视图, 保持当前选中进程(PID)不变(按目标视图行序重定位)。
 func (m *Model) switchView(v int) {
 	if m.view == v {
 		return
 	}
 	pid := -1
-	if m.cursor >= 0 && m.cursor < len(m.filtered) {
-		pid = m.filtered[m.cursor].PID
+	if p, ok := m.currentRow(); ok {
+		pid = p.PID
 	}
 	m.view = v
 	m.cursor = 0
-	for i, p := range m.filtered {
-		if p.PID == pid {
-			m.cursor = i
-			break
-		}
-	}
+	m.locateCursor(pid)
 }
 
 // handleSearchKeys 搜索聚焦期间按键: 输入/退格/Esc, 其余吞掉。
@@ -474,13 +493,20 @@ func (m Model) View() string {
 	if m.helpOpen {
 		return m.overlayDialog(m.renderHelp())
 	}
-	if m.procs == nil {
-		if _, err := m.source.List(); err != nil {
-			return "读取进程失败: " + err.Error()
-		}
+	if m.procs == nil && m.loadErr != nil {
+		return "读取进程失败: " + m.loadErr.Error()
 	}
 	if m.view == 1 {
-		return m.renderTree()
+		// 窄终端: 详情面板覆盖全屏, 与列表视图同策略
+		if m.detailOpen && m.width > 0 && m.width < 60 {
+			return m.renderDetail(m.selected())
+		}
+		out := m.renderTree()
+		// 树视图同样支持详情面板并排(树在左面板在右), 与列表视图布局一致
+		if m.detailOpen {
+			return lipgloss.JoinHorizontal(lipgloss.Top, out, m.renderDetail(m.selected()))
+		}
+		return out
 	}
 
 	// 窄终端(<60 列): 详情打开时面板覆盖全屏, 十列表与面板并排会挤压错位

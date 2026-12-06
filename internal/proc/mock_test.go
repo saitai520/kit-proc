@@ -1,6 +1,9 @@
 package proc
 
-import "testing"
+import (
+	"sync"
+	"testing"
+)
 
 // 编译期断言: MockSource 实现了 Source 接口
 var _ Source = (*MockSource)(nil)
@@ -99,4 +102,25 @@ func findByPID(t *testing.T, procs []Process, pid int) Process {
 	}
 	t.Fatalf("找不到 PID %d", pid)
 	return Process{}
+}
+
+// Important-2 回归: Ports/Detail 在 tea.Cmd goroutine 执行而 Signal/Renice/
+// reload 在 Update goroutine, mock 模式下真实并发 — 所有方法须可安全并发
+// (go test -race 下验证)。
+func TestMockSourceConcurrentAccess(t *testing.T) {
+	src := NewMockSource()
+	var wg sync.WaitGroup
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, _ = src.List()
+			_, _ = src.Ports()
+			_, _ = src.Detail(1, DetailThreads)
+			_ = src.Signal(88, SigStop)
+			_ = src.Renice(88, 5)
+			src.SetError(88, nil)
+		}()
+	}
+	wg.Wait()
 }
