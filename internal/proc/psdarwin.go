@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
 	"runtime"
 	"strconv"
@@ -24,11 +25,14 @@ var errPsFailed = errors.New("ps 采集失败")
 
 func NewPSSource() *PSSource { return &PSSource{bin: "ps"} }
 
-// psArgs 十列采集: PID/用户/状态/NI/CPU%/内存%/RSS/CPU时间/PPID/命令, `=` 抑制表头。
-var psArgs = []string{"-axo", "pid=,user=,state=,ni=,pcpu=,pmem=,rss=,time=,ppid=,command="}
+// psArgs 采集列: PID/用户/状态/NI/CPU%/内存%/RSS/CPU时间/PPID/lstart/命令, `=` 抑制表头。
+var psArgs = []string{"-axo", "pid=,user=,state=,ni=,pcpu=,pmem=,rss=,time=,ppid=,lstart=,command="}
 
 func (s PSSource) List() ([]Process, error) {
-	out, err := exec.Command(s.bin, psArgs...).Output()
+	// LC_ALL=C 固化 lstart 输出为英文 ANSIC 形态(本地化 locale 会译出中文月份)
+	cmd := exec.Command(s.bin, psArgs...)
+	cmd.Env = append(os.Environ(), "LC_ALL=C")
+	out, err := cmd.Output()
 	if err != nil {
 		// shortcut: 未透传 exec.ExitError 细节, ps 失败场景 UI 只需展示一句话
 		return nil, fmt.Errorf("%w: %v", errPsFailed, err)
@@ -237,15 +241,15 @@ func ParsePsOutput(r io.Reader) ([]Process, error) {
 	return out, nil
 }
 
-// parsePsLine 单行解析。前 9 列为无空格字段, 之后整段视为命令列。
+// parsePsLine 单行解析。前 9 列为无空格字段, 第 10 列 lstart 形如
+// "Mon Dec  6 09:41:00 2026"(恰为 time.ANSIC 24 字符), 其后整段为命令列。
 func parsePsLine(line string) (Process, bool) {
 	fields := make([]string, 0, 10)
-	rest := ""
 	for i := 0; i < 9; i++ {
 		line = strings.TrimLeft(line, " ")
 		j := strings.IndexByte(line, ' ')
 		if j < 0 {
-			if i < 8 { // 已取完 9 列之外无命令列
+			if i < 8 { // 已取完 9 列之外无后续列
 				return Process{}, false
 			}
 			fields = append(fields, line)
@@ -255,9 +259,19 @@ func parsePsLine(line string) (Process, bool) {
 		fields = append(fields, line[:j])
 		line = line[j+1:]
 	}
-	rest = strings.TrimSpace(line)
 	if len(fields) < 9 {
 		return Process{}, false
+	}
+
+	// lstart 固定 24 字符(ANSIC), 解析失败(异常输出)退化为整段命令列
+	line = strings.TrimLeft(line, " ")
+	start := time.Time{}
+	rest := strings.TrimSpace(line)
+	if len(line) >= len(time.ANSIC) {
+		if t, err := time.ParseInLocation(time.ANSIC, line[:len(time.ANSIC)], time.Local); err == nil {
+			start = t // ps lstart 为本地墙钟时间
+			rest = strings.TrimSpace(line[len(time.ANSIC):])
+		}
 	}
 
 	pid, err := strconv.Atoi(fields[0])
@@ -280,6 +294,7 @@ func parsePsLine(line string) (Process, bool) {
 		Mem:     mem,
 		Res:     uint64(rssKB) * 1024, // ps rss 单位 KB, Process.Res 单位字节
 		CPUTime: cpuSec,
+		Start:   start,
 		Cmd:     rest,
 	}, true
 }
