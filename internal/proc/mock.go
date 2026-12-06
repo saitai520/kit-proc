@@ -3,6 +3,7 @@ package proc
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 )
@@ -137,9 +138,33 @@ func (s *MockSource) Detail(pid int, kind DetailKind) (string, error) {
 			return "无网络连接", nil
 		}
 		return fmt.Sprintf("连接: 1\nFD   TYPE  NAME\n4u   TCP   *:%d (LISTEN)", p.Port), nil
+	case DetailLog:
+		return mockLogLines(p), nil
 	default:
 		return "", fmt.Errorf("未知详情类别 %q", kind)
 	}
+}
+
+// mockLogLines Mock 日志样例: 7 行带时间戳与级别(info/warn/err 混合),
+// 形态贴近 log show --style compact / 原型的日志呈现。
+func mockLogLines(p Process) string {
+	return strings.Join([]string{
+		fmt.Sprintf("2026-12-06 08:00:01.123 If %s[%d:t1] [info] server started on *:%d", baseName(p.Cmd), p.PID, p.Port),
+		fmt.Sprintf("2026-12-06 08:00:02.456 If %s[%d:t1] [info] config loaded from /etc/app.yml", baseName(p.Cmd), p.PID),
+		fmt.Sprintf("2026-12-06 08:00:03.789 If %s[%d:t2] [info] 3 workers ready", baseName(p.Cmd), p.PID),
+		fmt.Sprintf("2026-12-06 08:00:05.012 Wf %s[%d:t2] [warn] slow query took 1.2s", baseName(p.Cmd), p.PID),
+		fmt.Sprintf("2026-12-06 08:00:06.234 Wf %s[%d:t3] [warn] retrying upstream (2/5)", baseName(p.Cmd), p.PID),
+		fmt.Sprintf("2026-12-06 08:00:07.345 Ef %s[%d:t3] [err] upstream timeout after 5s", baseName(p.Cmd), p.PID),
+		fmt.Sprintf("2026-12-06 08:00:08.456 Ef %s[%d:t1] [err] request handler panicked: bad request", baseName(p.Cmd), p.PID),
+	}, "\n")
+}
+
+// baseName 命令列取可执行名(路径取尾段), 日志行进程名形态。
+func baseName(cmd string) string {
+	if i := strings.LastIndexByte(cmd, '/'); i >= 0 {
+		return cmd[i+1:]
+	}
+	return cmd
 }
 
 // Ports 模拟端口快照: 由静态数据的 Port 字段派生(pid → [port])。
