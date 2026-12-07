@@ -190,6 +190,7 @@ td.pid,td.user,td.ni,td.mute{color:var(--fg-mute)}
 td.port{color:var(--fg-strong)}
 td.cpu,td.mem{color:var(--fg-strong)}
 td.cmd{color:var(--fg-strong)}
+mark{background:color-mix(in srgb,var(--accent) 30%,transparent);color:inherit;border-radius:var(--r-0);padding:0 var(--sp-0)}
 .st{display:inline-flex;align-items:center;gap:var(--sp-1);font-size:var(--fs-xs);padding:0 var(--sp-1);border-radius:var(--r-1)}
 .st i{width:var(--sz-dot);height:var(--sz-dot);border-radius:50%;background:currentColor}
 .st.run{color:var(--status-run)}

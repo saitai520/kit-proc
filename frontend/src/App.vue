@@ -1,7 +1,7 @@
 <script setup>
 import { ref, reactive, computed, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { List, Ports, Stats, Signal, Renice } from './api'
-import { STATE_TXT } from './format'
+import { STATE_TXT, fuzzyHits } from './format'
 import StatsBar from './components/StatsBar.vue'
 import FilterChips from './components/FilterChips.vue'
 import ProcTable from './components/ProcTable.vue'
@@ -73,7 +73,7 @@ const rows = computed(() => {
     if (filterUser.value !== 'all' && p.user !== filterUser.value) return false
     if (filterState.value !== 'all' && p.state !== filterState.value) return false
     if (filterPort.value && p.port == null) return false
-    if (q && !(String(p.pid).includes(q) || p.user.includes(q) || p.cmd.toLowerCase().includes(q) || (p.port != null && String(p.port).includes(q)))) return false
+    if (q && !(String(p.pid).includes(q) || p.user.includes(q) || p.cmd.toLowerCase().includes(q) || fuzzyHits(p.cmd, q) || (p.port != null && String(p.port).includes(q)))) return false
     return true
   }).sort((a, b) => {
     const va = a[sortKey.value], vb = b[sortKey.value]
@@ -267,7 +267,7 @@ onBeforeUnmount(() => {
     <div class="hdr-actions">
       <div class="search">
         <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-        <input ref="searchEl" id="search" type="search" placeholder="搜索 PID / 用户 / 命令 / 端口" aria-label="搜索进程(支持 PID、用户、命令、端口)" :value="filterQ" @input="onSearch">
+        <input ref="searchEl" id="search" type="search" placeholder="搜索 PID / 用户 / 命令 / 端口 (命令支持模糊)" aria-label="搜索进程(支持 PID、用户、命令、端口, 命令支持模糊匹配)" :value="filterQ" @input="onSearch">
         <span class="s-hint" aria-hidden="true">/</span>
       </div>
       <UserDropdown :users="users" :filter-user="filterUser" :open="userOpen" @toggle="userOpen = !userOpen" @select="u => { filterUser = u; userOpen = false; saveUI() }" />
@@ -291,7 +291,7 @@ onBeforeUnmount(() => {
   <main class="main">
     <section class="master">
       <div v-show="view === 'list'" role="tabpanel" aria-label="进程列表视图" style="flex:1;display:flex;flex-direction:column;min-height:0">
-        <ProcTable :rows="rows" :sel-pid="selPid" :sort-key="sortKey" :sort-dir="sortDir" :marked="marked" @sort="onSort" @select="selectFromList" @clear="clearFilters" />
+        <ProcTable :rows="rows" :sel-pid="selPid" :sort-key="sortKey" :sort-dir="sortDir" :marked="marked" :q="filterQ" @sort="onSort" @select="selectFromList" @clear="clearFilters" />
       </div>
       <div v-show="view === 'tree'" role="tabpanel" aria-label="进程树视图" style="flex:1;overflow:auto">
         <TreeView :procs="procsView" :sel-pid="selPid" @select="selectFromTree" />
