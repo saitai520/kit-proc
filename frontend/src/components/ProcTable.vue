@@ -7,6 +7,7 @@ defineProps({
   sortDir: { type: Number, required: true },
   marked: { type: Object, required: true },
   q: { type: String, default: '' },
+  fuzzy: { type: Boolean, default: false },
 })
 defineEmits(['sort', 'select', 'clear'])
 const COLS = [
@@ -28,10 +29,10 @@ function segs(text, hits) {
   return out
 }
 const subSegs = (text, q) => segs(text, subHits(text, q))
-/* 命令列: 子串优先, 否则模糊子序列散点高亮 */
-function cmdSegs(cmd, q) {
+/* 命令列: 子串优先; 仅模糊降级生效时散点高亮 */
+function cmdSegs(cmd, q, fuzzy) {
   const sub = subHits(cmd, q)
-  if (sub.length || !q) return subSegs(cmd, q)
+  if (sub.length || !q || !fuzzy) return subSegs(cmd, q)
   const hits = fuzzyHits(cmd, q)
   return hits ? segs(cmd, hits.map(i => [i, i + 1])) : [String(cmd)]
 }
@@ -58,7 +59,7 @@ function cmdSegs(cmd, q) {
           <td :class="p.port != null ? 'port' : 'mute'"><template v-if="p.port != null"><template v-for="(s, i) in subSegs(p.port, q)" :key="i"><mark v-if="Array.isArray(s)">{{ s[0] }}</mark><template v-else>{{ s }}</template></template></template><template v-else>-</template></td>
           <td class="mute hidemb">{{ fmtRes(p.res) }}</td>
           <td class="mute hidemb">{{ fmtTime(p.cpuTime) }}</td>
-          <td class="cmd"><template v-for="(s, i) in cmdSegs(p.cmd, q)" :key="i"><mark v-if="Array.isArray(s)">{{ s[0] }}</mark><template v-else>{{ s }}</template></template> <span v-if="marked.has(p.pid)" style="color:var(--accent)">[已标记]</span></td>
+          <td class="cmd"><template v-for="(s, i) in cmdSegs(p.cmd, q, fuzzy)" :key="i"><mark v-if="Array.isArray(s)">{{ s[0] }}</mark><template v-else>{{ s }}</template></template> <span v-if="marked.has(p.pid)" style="color:var(--accent)">[已标记]</span></td>
         </tr>
       </tbody>
     </table>

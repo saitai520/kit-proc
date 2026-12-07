@@ -67,13 +67,17 @@ const procsView = computed(() => procs.value.map(p => ({
   port: portsMap.value === null ? (p.port > 0 ? p.port : null) : (portsMap.value[String(p.pid)]?.[0] ?? null),
 })))
 
+const qLow = computed(() => filterQ.value.toLowerCase())
+const subHit = p => { const q = qLow.value; return String(p.pid).includes(q) || p.user.includes(q) || p.cmd.toLowerCase().includes(q) || (p.port != null && String(p.port).includes(q)) }
+/* 子串命中即关闭模糊降级: 打到精确子串时结果立刻收敛 */
+const fuzzyOn = computed(() => qLow.value !== '' && !procsView.value.some(subHit))
 const rows = computed(() => {
-  const q = filterQ.value.toLowerCase()
+  const q = qLow.value
   return procsView.value.filter(p => {
     if (filterUser.value !== 'all' && p.user !== filterUser.value) return false
     if (filterState.value !== 'all' && p.state !== filterState.value) return false
     if (filterPort.value && p.port == null) return false
-    if (q && !(String(p.pid).includes(q) || p.user.includes(q) || p.cmd.toLowerCase().includes(q) || fuzzyHits(p.cmd, q) || (p.port != null && String(p.port).includes(q)))) return false
+    if (q && !(subHit(p) || (fuzzyOn.value && fuzzyHits(p.cmd, q)))) return false
     return true
   }).sort((a, b) => {
     const va = a[sortKey.value], vb = b[sortKey.value]
@@ -291,7 +295,7 @@ onBeforeUnmount(() => {
   <main class="main">
     <section class="master">
       <div v-show="view === 'list'" role="tabpanel" aria-label="进程列表视图" style="flex:1;display:flex;flex-direction:column;min-height:0">
-        <ProcTable :rows="rows" :sel-pid="selPid" :sort-key="sortKey" :sort-dir="sortDir" :marked="marked" :q="filterQ" @sort="onSort" @select="selectFromList" @clear="clearFilters" />
+        <ProcTable :rows="rows" :sel-pid="selPid" :sort-key="sortKey" :sort-dir="sortDir" :marked="marked" :q="filterQ" :fuzzy="fuzzyOn" @sort="onSort" @select="selectFromList" @clear="clearFilters" />
       </div>
       <div v-show="view === 'tree'" role="tabpanel" aria-label="进程树视图" style="flex:1;overflow:auto">
         <TreeView :procs="procsView" :sel-pid="selPid" @select="selectFromTree" />

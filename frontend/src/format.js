@@ -11,14 +11,22 @@ export function subHits(text, q) {
   for (let i = lo.indexOf(n); i >= 0; i = lo.indexOf(n, i + n.length)) out.push([i, i + n.length])
   return out
 }
-/* 模糊(子序列)命中: 按顺序匹配 q 的每个字符, 返回命中的下标; 全部命中才有结果 */
+/* 模糊(子序列)命中: 间隙预算 max(2, len/3) — 匹配必须"紧凑", 长命令里散凑的不算 */
 export function fuzzyHits(text, q) {
-  const lo = String(text).toLowerCase(), n = q.toLowerCase(), out = []
-  let i = 0
-  for (const ch of n) {
-    i = lo.indexOf(ch, i)
-    if (i < 0) return null
-    out.push(i++)
+  const lo = String(text).toLowerCase(), n = q.toLowerCase()
+  if (!n) return []
+  const budget = Math.max(2, Math.floor(n.length / 3))
+  let best = null, bestGaps = Infinity
+  for (let s = lo.indexOf(n[0]); s >= 0; s = lo.indexOf(n[0], s + 1)) {
+    const out = [s]
+    let i = s + 1, gaps = 0, ok = true
+    for (let k = 1; k < n.length; k++) {
+      const j = lo.indexOf(n[k], i)
+      if (j < 0) { ok = false; break }
+      gaps += j - i
+      out.push(j); i = j + 1
+    }
+    if (ok && gaps <= budget && gaps < bestGaps) { best = out; bestGaps = gaps }
   }
-  return out
+  return best
 }
