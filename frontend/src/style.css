@@ -26,6 +26,23 @@
   --shadow-1:0 8px 24px color-mix(in srgb,var(--c-bg-0) 60%,transparent);
   --shadow-2:0 16px 48px color-mix(in srgb,var(--c-bg-0) 70%,transparent);
 }
+:root{color-scheme:dark}
+/* light 主题: 只覆盖颜色 primitive, 其余 token (间距/字号/语义映射) 全部继承 */
+:root[data-theme="light"]{
+  color-scheme:light;
+  --c-bg-0:#f5f7fa;
+  --c-bg-1:#ffffff;
+  --c-bg-2:#eaeff5;
+  --c-fg-hi:#1a2330;
+  --c-fg:#3d4854;
+  --c-fg-mute:#64707e;
+  --c-line:#d3dae2;
+  --c-line-soft:#e2e8f0;
+  --c-accent:#166534;
+  --c-danger:#b91c1c;
+  --c-warn:#b45309;
+  --c-info:#0e7490;
+}
 /* ===== semantic tokens ===== */
 :root{
   --bg:var(--c-bg-0);

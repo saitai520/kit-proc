@@ -18,12 +18,13 @@ const UI_KEY = 'kit-proc-ui'
 const SORT_KEYS = { pid: 1, user: 1, state: 1, ni: 1, cpu: 1, mem: 1, port: 1, res: 1, time: 1, cmd: 1 }
 const view = ref('list'), sortKey = ref('cpu'), sortDir = ref(-1)
 const filterQ = ref(''), filterUser = ref('all'), filterState = ref('all'), filterPort = ref(false)
+const theme = ref(matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark')
 const selPid = ref(null)
 const marked = reactive(new Set())
 let lastSel = null
 
 function saveUI() {
-  try { localStorage.setItem(UI_KEY, JSON.stringify({ view: view.value, sortKey: sortKey.value, sortDir: sortDir.value, filterQ: filterQ.value, filterUser: filterUser.value, filterState: filterState.value, filterPort: filterPort.value, selPid: selPid.value })) } catch (e) {}
+  try { localStorage.setItem(UI_KEY, JSON.stringify({ view: view.value, sortKey: sortKey.value, sortDir: sortDir.value, filterQ: filterQ.value, filterUser: filterUser.value, filterState: filterState.value, filterPort: filterPort.value, theme: theme.value, selPid: selPid.value })) } catch (e) {}
 }
 function loadUI() {
   try {
@@ -36,10 +37,17 @@ function loadUI() {
     if (typeof s.filterUser === 'string') filterUser.value = s.filterUser
     if (STATE_TXT[s.filterState]) filterState.value = s.filterState
     if (typeof s.filterPort === 'boolean') filterPort.value = s.filterPort
+    if (s.theme === 'light' || s.theme === 'dark') theme.value = s.theme
     if (Number.isInteger(s.selPid)) selPid.value = s.selPid
   } catch (e) {}
 }
 loadUI()
+document.documentElement.dataset.theme = theme.value
+function toggleTheme() {
+  theme.value = theme.value === 'dark' ? 'light' : 'dark'
+  document.documentElement.dataset.theme = theme.value
+  saveUI()
+}
 
 /* ===== data ===== */
 const procs = ref([])
@@ -263,6 +271,10 @@ onBeforeUnmount(() => {
         <span class="s-hint" aria-hidden="true">/</span>
       </div>
       <UserDropdown :users="users" :filter-user="filterUser" :open="userOpen" @toggle="userOpen = !userOpen" @select="u => { filterUser = u; userOpen = false; saveUI() }" />
+      <button class="btn" :aria-label="theme === 'dark' ? '切换到浅色主题' : '切换到深色主题'" @click="toggleTheme">
+        <svg v-if="theme === 'dark'" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+        <svg v-else viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8Z"/></svg>
+      </button>
       <button class="btn" aria-label="刷新进程列表" @click="manualRefresh">
         <svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
         <span class="hidemb">刷新</span>
