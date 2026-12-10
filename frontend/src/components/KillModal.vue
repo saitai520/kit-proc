@@ -7,8 +7,8 @@ const props = defineProps({
   targets: { type: Array, required: true },
 })
 const emit = defineEmits(['confirm', 'cancel'])
-const SIGS = [['SIGTERM', 'SIGTERM (15) 优雅退出'], ['SIGKILL', 'SIGKILL (9) 强制'], ['SIGHUP', 'SIGHUP (1) 重载']]
-const sig = ref('SIGTERM')
+const SIGS = [['SIGKILL', 'SIGKILL (9) 强制'], ['SIGTERM', 'SIGTERM (15) 优雅退出'], ['SIGHUP', 'SIGHUP (1) 重载']]
+const sig = ref('SIGKILL')
 const p = computed(() => props.procs.find(x => x.pid === props.targets[0]))
 const desc = computed(() => {
   const t = props.targets.length > 1 ? props.targets.length + ' 个进程'
