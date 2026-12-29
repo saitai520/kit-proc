@@ -2,6 +2,8 @@
 
 用户进程管理桌面 GUI（macOS）。Go (Wails v3) 后端 + Vue3 前端, 支持进程列表/树视图、详情五分页（概览/线程/文件描述符/网络/日志）、信号控制与优先级调整。
 
+![界面预览](imgs/image.png)
+
 ## 环境要求
 
 - Go 1.26+、Node/npm、Wails CLI v3（`go install github.com/wailsapp/wails/v3/cmd/wails3@latest`, 安装在 `~/go/bin`）
