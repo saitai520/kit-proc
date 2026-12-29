@@ -34,4 +34,4 @@ touch "$DEST"
 echo "==> 完成: $DEST"
 open "$DEST"
 
-rm -rf bin/$APP_NAME.app
+rm -rf ./bin
